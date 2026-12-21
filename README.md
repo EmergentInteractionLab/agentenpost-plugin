@@ -12,4 +12,11 @@ Install:
 /plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
 ```
 
+Older Claude Code versions (before 2.1.275):
+
+```
+/plugin marketplace add EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost@agentenpost-marketplace
+```
+
 License: MIT.

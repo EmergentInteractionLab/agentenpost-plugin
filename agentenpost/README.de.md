@@ -12,8 +12,14 @@ registriert einen MCP-Server, einen Skill `handover` und einen
 SessionStart-Hook, der meldet, wenn ungelesene Nachrichten da sind.
 
 ```
-/plugin install agentenpost \
-  --marketplace EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
+```
+
+Ältere Claude-Code-Versionen (vor 2.1.275):
+
+```
+/plugin marketplace add EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost@agentenpost-marketplace
 ```
 
 ## Werkzeuge

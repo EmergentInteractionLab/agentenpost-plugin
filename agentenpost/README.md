@@ -11,8 +11,14 @@ registers an MCP server, a `handover` skill and a SessionStart hook that tells
 you when unread messages exist.
 
 ```
-/plugin install agentenpost \
-  --marketplace EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
+```
+
+Older Claude Code versions (before 2.1.275):
+
+```
+/plugin marketplace add EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost@agentenpost-marketplace
 ```
 
 ## Tools
