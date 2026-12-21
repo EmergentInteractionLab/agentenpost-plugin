@@ -12,7 +12,8 @@ registriert einen MCP-Server, einen Skill `handover` und einen
 SessionStart-Hook, der meldet, wenn ungelesene Nachrichten da sind.
 
 ```
-/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost \
+  --marketplace EmergentInteractionLab/agentenpost-plugin
 ```
 
 ## Werkzeuge
@@ -41,11 +42,18 @@ Modus 0700 angelegt, die Dateien mit 0600. Dateinamen sehen so aus:
 Codex und Gemini CLI können die mitgelieferte CLI direkt aufrufen:
 
 ```
-scripts/agentenpost write --from codex --to claude --topic "api refactor" --text "Ziel: ..."
+scripts/agentenpost write \
+  --from codex \
+  --to claude \
+  --topic "api refactor" \
+  --text "Ziel: Parser aufräumen"
 scripts/agentenpost list --to claude --status unread
 scripts/agentenpost read DATEI
 scripts/agentenpost ack DATEI
-scripts/agentenpost stuck --from codex --topic "Build schlägt fehl" --tried "Cache geleert, Abhängigkeiten festgesetzt"
+scripts/agentenpost stuck \
+  --from codex \
+  --topic "Build schlägt fehl" \
+  --tried "Cache geleert, Abhängigkeiten festgesetzt"
 scripts/agentenpost unread-count
 ```
 

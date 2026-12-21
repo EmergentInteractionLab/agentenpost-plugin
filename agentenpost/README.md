@@ -11,7 +11,8 @@ registers an MCP server, a `handover` skill and a SessionStart hook that tells
 you when unread messages exist.
 
 ```
-/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
+/plugin install agentenpost \
+  --marketplace EmergentInteractionLab/agentenpost-plugin
 ```
 
 ## Tools
@@ -39,11 +40,18 @@ with mode 0700, files with 0600. File names look like
 Codex and Gemini CLI can call the bundled CLI directly:
 
 ```
-scripts/agentenpost write --from codex --to claude --topic "api refactor" --text "Goal: ..."
+scripts/agentenpost write \
+  --from codex \
+  --to claude \
+  --topic "api refactor" \
+  --text "Goal: tidy the parser"
 scripts/agentenpost list --to claude --status unread
 scripts/agentenpost read FILE
 scripts/agentenpost ack FILE
-scripts/agentenpost stuck --from codex --topic "build fails" --tried "cleared cache, pinned deps"
+scripts/agentenpost stuck \
+  --from codex \
+  --topic "build fails" \
+  --tried "cleared cache, pinned deps"
 scripts/agentenpost unread-count
 ```
 
