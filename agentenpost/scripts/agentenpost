@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""agentenpost CLI: handover mailbox over server/store.py (stdlib only, no network)."""
+import argparse
+import os
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "server"))
+import store  # noqa: E402
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="agentenpost", description="Handover mailbox between agent sessions.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    w = sub.add_parser("write", help="write a handover message")
+    w.add_argument("--from", dest="frm", required=True)
+    w.add_argument("--to", required=True)
+    w.add_argument("--topic", required=True)
+    w.add_argument("--reply-to", default=None)
+    w.add_argument("--text", default=None, help="message body; read from stdin if omitted")
+
+    l = sub.add_parser("list", help="list messages")
+    l.add_argument("--to", default=None)
+    l.add_argument("--status", default=None, choices=["unread", "read", "acked"])
+
+    r = sub.add_parser("read", help="read a message")
+    r.add_argument("file")
+    r.add_argument("--keep-unread", action="store_true")
+
+    a = sub.add_parser("ack", help="acknowledge a message")
+    a.add_argument("file")
+
+    s = sub.add_parser("stuck", help="broadcast a STUCK report to all")
+    s.add_argument("--from", dest="frm", required=True)
+    s.add_argument("--topic", required=True)
+    s.add_argument("--tried", required=True)
+    s.add_argument("--text", default="")
+
+    u = sub.add_parser("unread-count", help="print number of unread messages")
+    u.add_argument("--to", default=None)
+
+    args = p.parse_args(argv)
+    try:
+        if args.cmd == "write":
+            body = args.text if args.text is not None else sys.stdin.read()
+            print(store.write_message(args.frm, args.to, args.topic, body, args.reply_to))
+        elif args.cmd == "list":
+            for m in store.list_inbox(to=args.to, status=args.status):
+                print("\t".join([m["file"], m["status"], m["von"], m["an"], m["thema"]]))
+        elif args.cmd == "read":
+            m = store.read_message(args.file, mark_read=not args.keep_unread)
+            print("von: %s\nan: %s\nthema: %s\nzeit: %s\nstatus: %s\nantwort-auf: %s\n\n%s" % (
+                m["von"], m["an"], m["thema"], m["zeit"], m["status"], m["antwort_auf"] or "", m["body"]))
+        elif args.cmd == "ack":
+            m = store.ack_message(args.file)
+            print("%s: %s" % (m["file"], m["status"]))
+        elif args.cmd == "stuck":
+            print(store.stuck_report(args.frm, args.topic, args.tried, args.text))
+        elif args.cmd == "unread-count":
+            print(len(store.list_inbox(to=args.to, status="unread")))
+    except (ValueError, FileNotFoundError) as e:
+        print("agentenpost: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,17 @@
+{
+  "name": "agentenpost",
+  "version": "0.1.0",
+  "description": "Handover mailbox between agent sessions (Claude Code, Codex, Gemini CLI). Plain local files, no network.",
+  "keywords": [
+    "handover",
+    "mailbox",
+    "multi-agent",
+    "mcp",
+    "coordination"
+  ],
+  "author": {
+    "name": "Laura Serna Gaviria"
+  },
+  "license": "MIT",
+  "icon": ".claude-plugin/icon.png"
+}

@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "n=$(python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/agentenpost\" unread-count 2>/dev/null); if [ -n \"$n\" ] && [ \"$n\" -gt 0 ] 2>/dev/null; then echo \"agentenpost: $n unread handover message(s). Use handover_list / handover_read to check.\"; fi; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}
