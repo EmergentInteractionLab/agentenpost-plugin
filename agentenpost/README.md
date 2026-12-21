@@ -7,7 +7,7 @@ A handover mailbox between agent sessions. One session writes a short note (goal
 Once published, install with `claude plugin install agentenpost`. The plugin registers an MCP server, a `handover` skill and a SessionStart hook that tells you when unread messages exist.
 
 ```
-/plugin install agentenpost --marketplace <owner>/<repo>
+/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
 ```
 
 ## Tools

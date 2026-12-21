@@ -1,0 +1,14 @@
+{
+  "name": "agentenpost-marketplace",
+  "owner": {
+    "name": "Laura Serna Gaviria"
+  },
+  "plugins": [
+    {
+      "name": "agentenpost",
+      "source": "./agentenpost",
+      "description": "Handover mailbox between agent sessions (Claude Code, Codex, Gemini CLI) as plain markdown files, with MCP tools, a CLI and a session-start hint."
+    }
+  ],
+  "description": "Plugins by Laura Serna Gaviria for agent workflows."
+}

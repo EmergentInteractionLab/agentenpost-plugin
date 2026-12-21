@@ -7,7 +7,7 @@ Ein Übergabe-Postfach zwischen Agenten-Sitzungen. Eine Sitzung schreibt eine ku
 Nach der Veröffentlichung mit `claude plugin install agentenpost`. Das Plugin registriert einen MCP-Server, einen Skill `handover` und einen SessionStart-Hook, der meldet, wenn ungelesene Nachrichten da sind.
 
 ```
-/plugin install agentenpost --marketplace <owner>/<repo>
+/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
 ```
 
 ## Werkzeuge
