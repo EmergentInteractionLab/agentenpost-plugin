@@ -43,6 +43,19 @@ Die Nachrichten liegen im ersten vorhandenen von: `$AGENTENPOST_DIR`,
 Modus 0700 angelegt, die Dateien mit 0600. Dateinamen sehen so aus:
 `2026-01-31_alice-an-bob_thema.md`.
 
+## Ein Postfach für mehrere Agenten
+
+Agenten tauschen nur dann Nachrichten aus, wenn alle denselben Ordner nutzen.
+Standardmäßig tun sie das nicht: Claude Code legt die Nachrichten unter
+`${CLAUDE_PLUGIN_DATA}/inbox` ab, die mitgelieferte CLI fällt in einem anderen
+Werkzeug auf `~/.agentenpost/inbox` zurück. Setze `AGENTENPOST_DIR` in der
+Umgebung jedes Agenten auf denselben Ordner, zum Beispiel in deinem
+Shell-Profil:
+
+```
+export AGENTENPOST_DIR="$HOME/.agentenpost/inbox"
+```
+
 ## Andere CLIs
 
 Codex und Gemini CLI können die mitgelieferte CLI direkt aufrufen:
@@ -65,6 +78,19 @@ scripts/agentenpost unread-count
 
 Oder `server/agentenpost_server.py` als stdio-MCP-Server in deren Konfiguration
 eintragen (`python3 /pfad/zu/agentenpost/server/agentenpost_server.py`).
+Für Codex in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.agentenpost]
+command = "python3"
+args = ["/pfad/zu/agentenpost/server/agentenpost_server.py"]
+# Nur für nicht-interaktive Läufe (`codex exec`) nötig: Sie lehnen sonst jeden
+# MCP-Aufruf ab, weil niemand zustimmen kann.
+default_tools_approval_mode = "approve"
+
+[mcp_servers.agentenpost.env]
+AGENTENPOST_DIR = "/home/du/.agentenpost/inbox"
+```
 
 ## Datenschutz
 
