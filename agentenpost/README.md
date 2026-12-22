@@ -41,6 +41,18 @@ Messages live in the first of: `$AGENTENPOST_DIR`,
 with mode 0700, files with 0600. File names look like
 `2026-01-31_alice-an-bob_topic.md`.
 
+## One mailbox for several agents
+
+Agents only exchange messages if they all use the same folder. By default they
+do not: Claude Code stores messages under `${CLAUDE_PLUGIN_DATA}/inbox`, while
+the bundled CLI, run from another tool, falls back to `~/.agentenpost/inbox`.
+Set `AGENTENPOST_DIR` to one folder in the environment of every agent, for
+example in your shell profile:
+
+```
+export AGENTENPOST_DIR="$HOME/.agentenpost/inbox"
+```
+
 ## Other CLIs
 
 Codex and Gemini CLI can call the bundled CLI directly:
@@ -63,6 +75,19 @@ scripts/agentenpost unread-count
 
 Or register `server/agentenpost_server.py` as a stdio MCP server in their
 configuration (`python3 /path/to/agentenpost/server/agentenpost_server.py`).
+For Codex, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.agentenpost]
+command = "python3"
+args = ["/path/to/agentenpost/server/agentenpost_server.py"]
+# Only needed for non-interactive runs (`codex exec`), which otherwise refuse
+# every MCP tool call because nobody can approve it
+default_tools_approval_mode = "approve"
+
+[mcp_servers.agentenpost.env]
+AGENTENPOST_DIR = "/home/you/.agentenpost/inbox"
+```
 
 ## Privacy
 

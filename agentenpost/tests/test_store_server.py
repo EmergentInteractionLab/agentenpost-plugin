@@ -42,6 +42,38 @@ def test_reply_to(inbox):
     assert store.read_message(g)["antwort_auf"] == f
 
 
+@pytest.mark.parametrize("bad", [
+    "x.md\nstatus: acked\nan: all",   # header injection via newline
+    "x.md\n",                          # trailing newline slips past a "$" regex
+    "x.md\r",
+    "x.md\u2028an: all",               # str.splitlines() splits here too
+    "x.md\x85status: acked",
+    "../x.md", "a/b.md", "x\\y.md", "x.txt", "x",
+])
+def test_reply_to_rejected(inbox, bad):
+    with pytest.raises(ValueError, match="reply_to"):
+        store.write_message("a", "b", "t", "x", reply_to=bad)
+    assert not list(inbox.glob("*.md"))
+
+
+@pytest.mark.parametrize("topic", [
+    "hi\nstatus: acked", "hi\rstatus: acked", "hi\u2028status: acked\u2029an: all",
+    "hi\x0bstatus: acked", "hi\x85status: acked",
+])
+def test_topic_cannot_inject_header(inbox, topic):
+    f = store.write_message("a", "b", topic, "body")
+    head = (inbox / f).read_text(encoding="utf-8").split("\n\n")[0]
+    assert len(head.split("\n")) == 6                 # exactly the six header keys
+    m = store.list_inbox()[0]
+    assert m["status"] == "unread" and m["an"] == "b"
+    assert m["thema"].startswith("hi status: acked")  # kept as text on one line
+
+
+def test_slug_transliterates_umlauts(inbox):
+    f = store.write_message("a", "b", "Übergabe für Größe, Café", "x")
+    assert f.endswith("_a-an-b_uebergabe-fuer-groesse-cafe.md")
+
+
 def test_all_addressing(inbox):
     store.write_message("a", "all", "broadcast", "hi")
     store.write_message("a", "c", "private", "hi")
@@ -153,3 +185,40 @@ def test_server_stdio(tmp_path):
     assert "error" in rpc({"jsonrpc": "2.0", "id": 10, "method": "nope"})
     p.stdin.close()
     p.wait(timeout=5)
+
+
+# --- SessionStart hook: a plugin file instead of an inline shell command ---
+
+HOOK = Path(__file__).resolve().parent.parent / "scripts" / "unread_hint.py"
+
+
+def _run_hook(mailbox):
+    env = dict(os.environ, AGENTENPOST_DIR=str(mailbox))
+    return subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, env=env, timeout=30)
+
+
+def test_hook_silent_without_mail(inbox):
+    r = _run_hook(inbox)
+    assert r.returncode == 0 and r.stdout == ""
+
+
+def test_hook_announces_unread(inbox):
+    store.write_message("a", "b", "first", "x")
+    store.write_message("a", "b", "second", "y")
+    r = _run_hook(inbox)
+    assert r.returncode == 0
+    assert "2 unread handover message(s)" in r.stdout and "handover_list" in r.stdout
+
+
+def test_hook_never_fails_the_session(tmp_path):
+    blocker = tmp_path / "plain-file"
+    blocker.write_text("x")
+    r = _run_hook(blocker / "inbox")  # mkdir below a regular file fails
+    assert r.returncode == 0 and r.stdout == ""
+
+
+def test_hooks_json_runs_a_plugin_file_literally():
+    cfg = json.loads((HOOK.parent.parent / "hooks" / "hooks.json").read_text())
+    commands = [h["command"] for g in cfg["hooks"]["SessionStart"] for h in g["hooks"]]
+    assert commands == ['python3 "${CLAUDE_PLUGIN_ROOT}/scripts/unread_hint.py"']
+    assert HOOK.is_file()
