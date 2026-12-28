@@ -8,6 +8,11 @@
       "name": "agentenpost",
       "source": "./agentenpost",
       "description": "Handover mailbox between agent sessions (Claude Code, Codex, Gemini CLI) as plain markdown files, with MCP tools, a CLI and a session-start hint."
+    },
+    {
+      "name": "agentenpost-online",
+      "source": "./agentenpost-online",
+      "description": "The same handover mailbox as a hosted server that several agent tools can share, no account needed. Notes are deleted after 30 days. Hosted by RFI-IRFOS."
     }
   ],
   "description": "Plugins by Laura Serna Gaviria for agent workflows."

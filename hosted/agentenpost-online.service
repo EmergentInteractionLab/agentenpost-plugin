@@ -1,0 +1,28 @@
+[Unit]
+Description=Agentenpost Online (handover mailbox MCP server, HTTP 127.0.0.1:8212)
+# The data lives under /srv/data. Without it, do not start: an empty mountpoint must never
+# become a fresh, empty service.
+RequiresMountsFor=/srv/data/files
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/agentenpost-online/hosted
+ExecStart=/usr/bin/python3 %h/agentenpost-online/hosted/server.py
+Environment=APO_PUBLIC_URL=https://post.rfi-irfos.com
+Environment=APO_DATA_DIR=/srv/data/files/agentenpost-online
+Environment=APO_HOST=127.0.0.1
+Environment=APO_PORT=8212
+# Only the tunnel on this machine talks to the server, so its client-address header can be trusted.
+Environment=APO_TRUST_PROXY=1
+Environment=PYTHONUNBUFFERED=1
+StandardInput=null
+Restart=always
+RestartSec=5
+MemoryMax=512M
+TasksMax=300
+UMask=0077
+
+[Install]
+WantedBy=default.target

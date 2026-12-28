@@ -3,6 +3,8 @@
 Pure standard library, no network access. Messages are plain markdown files
 with a small header block (keys kept stable for compatibility).
 """
+import contextlib
+import contextvars
 import datetime
 import os
 import re
@@ -37,9 +39,27 @@ SECRET_PATTERNS = [
 ]
 
 
+# A hosting layer can give each caller its own mailbox folder without touching
+# the environment: inside `with use_inbox(path):` every function below reads and
+# writes that folder. It is a context variable, so threads do not see each other.
+_INBOX_OVERRIDE = contextvars.ContextVar("agentenpost_inbox", default=None)
+
+
+@contextlib.contextmanager
+def use_inbox(path):
+    token = _INBOX_OVERRIDE.set(Path(path))
+    try:
+        yield
+    finally:
+        _INBOX_OVERRIDE.reset(token)
+
+
 def inbox_dir():
+    override = _INBOX_OVERRIDE.get()
     env = os.environ.get("AGENTENPOST_DIR")
-    if env:
+    if override is not None:
+        base = override
+    elif env:
         base = Path(env)
     elif os.environ.get("CLAUDE_PLUGIN_DATA"):
         base = Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "inbox"
