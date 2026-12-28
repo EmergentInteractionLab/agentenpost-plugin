@@ -30,6 +30,33 @@ def test_write_read_list_ack(inbox):
     assert store.list_inbox(status="unread") == []
 
 
+def test_use_inbox_gives_each_caller_its_own_folder(inbox, tmp_path):
+    """A hosting layer can route calls to separate folders, also across threads."""
+    import threading
+    a, b = tmp_path / "box-a", tmp_path / "box-b"
+    with store.use_inbox(a):
+        fa = store.write_message("x", "y", "in a", "text a")
+    with store.use_inbox(b):
+        assert store.list_inbox() == []
+        store.write_message("x", "y", "in b", "text b")
+        assert [m["thema"] for m in store.list_inbox()] == ["in b"]
+    assert [m["thema"] for m in store.list_inbox(to="y")] == []  # default folder untouched
+    with store.use_inbox(a):
+        assert store.read_message(fa)["body"].strip() == "text a"
+
+    seen = {}
+
+    def worker(name, folder):
+        with store.use_inbox(folder):
+            store.write_message(name, "all", "t-" + name, "x")
+            seen[name] = [m["von"] for m in store.list_inbox()]
+
+    threads = [threading.Thread(target=worker, args=(n, tmp_path / ("t-" + n))) for n in ("p", "q", "r")]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert seen == {"p": ["p"], "q": ["q"], "r": ["r"]}
+
+
 def test_mark_read_false(inbox):
     f = store.write_message("a", "b", "t", "x")
     store.read_message(f, mark_read=False)
