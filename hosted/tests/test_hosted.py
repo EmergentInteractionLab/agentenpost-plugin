@@ -442,7 +442,7 @@ def test_consent_page_hardening_and_redirect_host(svc):
     csp = hd["content-security-policy"]
     assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp
     assert "form-action 'self' http://127.0.0.1:53682" in csp
-    assert hd["x-frame-options"] == "DENY" and hd["cache-control"] == "no-store"
+    assert hd["x-frame-options"] == "DENY" and hd["cache-control"] == "no-store, no-transform"
     assert "<script" not in page.lower() and "noindex" in page
 
 

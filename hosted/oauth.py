@@ -41,8 +41,10 @@ def oauth_error(status, error, description=""):
 def html_resp(status, text, form_action_extra=""):
     csp = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
            "frame-ancestors 'none'; form-action 'self' " + form_action_extra).strip()
+    # no-transform: a proxy in front must not rewrite the page. Without it, Cloudflare swaps e-mail
+    # addresses for a script that this page's own Content-Security-Policy then blocks.
     return Resp(status, {
-        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-transform",
         "Content-Security-Policy": csp, "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"}, text.encode("utf-8"))
 
