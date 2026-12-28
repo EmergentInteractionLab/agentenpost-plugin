@@ -28,7 +28,9 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 def json_resp(status, obj, headers=None):
     h = {"Content-Type": "application/json", "Cache-Control": "no-store", "Pragma": "no-cache"}
     h.update(headers or {})
-    return Resp(status, h, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+    # backslashreplace: a lone surrogate in a caller's text becomes a JSON escape instead of
+    # an encoding error that would leave the caller without an answer.
+    return Resp(status, h, json.dumps(obj, ensure_ascii=False).encode("utf-8", "backslashreplace"))
 
 
 def oauth_error(status, error, description=""):
@@ -39,7 +41,7 @@ def oauth_error(status, error, description=""):
 
 
 def html_resp(status, text, form_action_extra=""):
-    csp = ("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+    csp = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; "
            "frame-ancestors 'none'; form-action 'self' " + form_action_extra).strip()
     # no-transform: a proxy in front must not rewrite the page. Without it, Cloudflare swaps e-mail
     # addresses for a script that this page's own Content-Security-Policy then blocks.
@@ -149,7 +151,7 @@ def register(db, cfg, limiter, ip, body):
         return oauth_error(400, "invalid_client_metadata",
                            "only public clients (token_endpoint_auth_method none)")
     grants = data.get("grant_types") or ["authorization_code", "refresh_token"]
-    if (not isinstance(grants, list)
+    if (not isinstance(grants, list) or not all(isinstance(g, str) for g in grants)
             or not set(grants) <= {"authorization_code", "refresh_token"}):
         return oauth_error(400, "invalid_client_metadata", "unsupported grant_types")
     name = _clean_name(data.get("client_name"), "MCP client")
@@ -180,27 +182,28 @@ def authorize_get(db, cfg, limiter, ip, q):
     uri = q.get("redirect_uri")
     if not uri and len(client["redirect_uris"]) == 1:
         uri = client["redirect_uris"][0]
-    if not uri or not redirect_matches(client["redirect_uris"], uri):
+    if (not uri or not valid_redirect_uri(uri)
+            or not redirect_matches(client["redirect_uris"], uri)):
         return _page_error(400, "The return address does not match the registered client.",
                            "Die Rücksprung-Adresse passt nicht zum registrierten Client.")
     state = q.get("state")
+
+    # A wrong request gets an error page here and no redirect. Registration is open, so an
+    # error redirect would let anyone use this host as a jump address to a page of their choice.
     if state is not None and len(state) > 512:
-        state = state[:512]
-
-    def fail(error, description):
-        p = {"error": error, "error_description": description, "iss": cfg.issuer}
-        if state is not None:
-            p["state"] = state
-        return _redirect(uri, p)
-
+        return _page_error(400, "The state value of this request is too long.",
+                           "Der state-Wert dieser Anfrage ist zu lang.")
     if q.get("response_type") != "code":
-        return fail("unsupported_response_type", "only response_type=code")
+        return _page_error(400, "This server only supports response_type=code.",
+                           "Dieser Server unterstützt nur response_type=code.")
     challenge = q.get("code_challenge") or ""
     if q.get("code_challenge_method") != "S256" or not CHALLENGE_RE.fullmatch(challenge):
-        return fail("invalid_request", "PKCE with code_challenge_method=S256 is required")
+        return _page_error(400, "PKCE with code_challenge_method=S256 is required.",
+                           "PKCE mit code_challenge_method=S256 ist erforderlich.")
     res = q.get("resource")
     if res and res.rstrip("/") not in (cfg.resource, cfg.public_url):
-        return fail("invalid_target", "unknown resource")
+        return _page_error(400, "This request names a resource that is not this server.",
+                           "Diese Anfrage nennt eine Ressource, die nicht dieser Server ist.")
     sid = db.add_request(client["client_id"], uri, challenge, state)
     host = urllib.parse.urlsplit(uri)
     shown = host.netloc or (host.scheme + ":")

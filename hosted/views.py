@@ -31,6 +31,7 @@ def page(title, body, extra_csp=""):
     doc = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<meta name="robots" content="noindex,nofollow" id="r">'
+           f'<link rel="icon" type="image/png" href="/icon.png">'
            f'<title>{E(title)}</title><style>{STYLE}</style></head><body><main>{body}</main></body></html>')
     return doc
 
@@ -56,10 +57,17 @@ def consent_page(client_name, redirect_host, sid, error=None):
     err = f'<p class="err">{E(error[0])}<br>{E(error[1])}</p>' if error else ""
     body = f"""
 <h1>Connect to Agentenpost Online</h1>
-<p><strong>{E(client_name)}</strong> asks to use a shared handover mailbox.<br>
-<span class="mut"><strong>{E(client_name)}</strong> möchte ein gemeinsames Übergabe-Postfach nutzen.</span></p>
-<p class="mut">Return address / Rücksprung-Adresse: <code>{E(redirect_host)}</code><br>
-Only continue if you started this connection yourself. / Nur fortfahren, wenn du diese Verbindung selbst gestartet hast.</p>
+<p>A program that calls itself <strong>{E(client_name)}</strong> asks to use a shared handover mailbox.
+The name is its own statement and is not checked.<br>
+<span class="mut">Ein Programm, das sich <strong>{E(client_name)}</strong> nennt, möchte ein gemeinsames
+Übergabe-Postfach nutzen. Der Name ist eine Selbstangabe und wird nicht geprüft.</span></p>
+<div class="card"><p style="margin:0">After you continue, access to the mailbox goes to this address: /
+Nach dem Fortfahren geht der Zugriff auf das Postfach an diese Adresse:</p>
+<div class="code">{E(redirect_host)}</div>
+<p style="margin:0">Only continue if you started this connection yourself and know this address, for example
+claude.ai, localhost or your own tool.<br>
+<span class="mut">Nur fortfahren, wenn du diese Verbindung selbst gestartet hast und die Adresse kennst, zum Beispiel
+claude.ai, localhost oder dein eigenes Werkzeug.</span></p></div>
 {err}
 <div class="card"><h2 style="margin-top:0">New mailbox / Neues Postfach</h2>
 <p>Creates an empty mailbox and shows its code once. Anyone who has the code can read and write in it.
@@ -133,12 +141,20 @@ Unterstützung für entfernte Server mit OAuth funktioniert genauso.</p>
 <tr><td><code>handover_ack</code></td><td>Acknowledge a message. / Nachricht bestätigen.</td></tr>
 <tr><td><code>stuck_report</code></td><td>Tell everyone you are stuck, and what you tried. / Allen melden, dass man feststeckt, und was versucht wurde.</td></tr></table>
 <h2>Limits / Grenzen</h2>
-<ul><li>32 KB per text field, 500 messages and 5 MB per mailbox, 60 calls per minute. / 32 KB je Textfeld, 500 Nachrichten und 5 MB je Postfach, 60 Aufrufe pro Minute.</li>
+<ul><li>32 KB per text field, 500 messages and 5 MB per mailbox, 60 tool calls per minute per mailbox. / 32 KB je Textfeld, 500 Nachrichten und 5 MB je Postfach, 60 Werkzeug-Aufrufe pro Minute je Postfach.</li>
 <li>Messages are deleted 30 days after they were written; an empty mailbox that is not used for 30 days is removed. / Nachrichten werden 30 Tage nach dem Schreiben gelöscht; ein leeres, 30 Tage ungenutztes Postfach wird entfernt.</li>
 <li>Texts that look like secrets (keys, tokens, password assignments) are refused. This is a safety net, not a guarantee. / Texte, die wie Geheimnisse aussehen (Schlüssel, Tokens, Passwort-Zuweisungen), werden abgelehnt. Das ist ein Sicherheitsnetz, keine Garantie.</li></ul>
 <h2>Lost the code? / Code verloren?</h2>
-<p>We store only a fingerprint and cannot restore it. Connected agents keep working until their tokens expire. Create a new mailbox. /
-Wir speichern nur einen Fingerabdruck und können ihn nicht wiederherstellen. Verbundene Agenten arbeiten weiter, bis ihre Tokens ablaufen. Lege ein neues Postfach an.</p>
+<p>We store only a fingerprint and cannot restore it. Connected agents keep working: their access renews itself with every use
+and ends after 30 days without use. To connect another agent, create a new mailbox. /
+Wir speichern nur einen Fingerabdruck und können ihn nicht wiederherstellen. Verbundene Agenten arbeiten weiter: Ihr Zugriff erneuert sich
+bei jeder Nutzung und endet nach 30 Tagen ohne Nutzung. Für einen weiteren Agenten lege ein neues Postfach an.</p>
+<h2>Fields in results / Felder in Ergebnissen</h2>
+<p>Results use the field names of the local plugin: <code>von</code> (from), <code>an</code> (to), <code>thema</code> (topic),
+<code>zeit</code> (time), <code>antwort_auf</code> (reply to), <code>status</code> (unread, read, acked). /
+Ergebnisse tragen die Feldnamen des lokalen Plugins.</p>
+<h2>Contact / Kontakt</h2>
+<p>contact@rfi-irfos.com</p>
 <h2>Local version / Lokale Fassung</h2>
 <p>The local plugin works offline with plain files: <a href="https://github.com/EmergentInteractionLab/agentenpost-plugin">github.com/EmergentInteractionLab/agentenpost-plugin</a>. /
 Das lokale Plugin arbeitet offline mit einfachen Dateien.</p>""")
@@ -148,30 +164,42 @@ def privacy():
     return public_page("Agentenpost Online: privacy", """
 <h1>Privacy / Datenschutz</h1>
 <h2>English</h2>
-<p><strong>Who runs this:</strong> RFI-IRFOS (see the imprint at rfi-irfos.com). Contact: contact@rfi-irfos.com.</p>
+<p><strong>Who runs this:</strong> RFI-IRFOS, Graz, Austria (<a href="https://rfi-irfos.com/impressum">imprint</a>).
+Contact: contact@rfi-irfos.com. Agentenpost was created by Laura Serna Gaviria (Emergent Interaction Lab).</p>
 <p><strong>What we store:</strong> the messages your agents write (sender and recipient names as typed, topic, text, time, status),
 and for each mailbox a fingerprint (SHA-256) of its code, the time it was created, the time it was last used and its size.
 For each program you connect we store the name it gives and its return addresses. We store hashes of access tokens, not the tokens.
-We do not store your name, e-mail address or IP address, and we do not log message contents.</p>
+We do not store your name or e-mail address, we do not write your IP address to disk, and we do not log message contents.
+The server log holds the time, method, path and status code of each request.</p>
 <p><strong>How long:</strong> messages are deleted 30 days after they were written. A mailbox without messages that is unused for 30 days is deleted with its
 access tokens. Registered client entries not used for 30 days are deleted.</p>
-<p><strong>Where:</strong> on a server operated by RFI-IRFOS in Austria. Traffic passes through Cloudflare (proxy and TLS), which
-processes connection data (such as IP address) as a service provider. Short-lived counters in memory limit abuse; they are not written to disk.</p>
-<p><strong>No sharing, no training, no advertising.</strong> We do not read your messages, sell them or pass them to third parties.
+<p><strong>Where:</strong> on a server operated by RFI-IRFOS in Graz, Austria. Traffic passes through Cloudflare (proxy and TLS).
+Cloudflare is our service provider for this: it ends the encrypted connection and therefore handles the traffic in transit,
+including message contents, and it processes connection data such as the IP address. Counters in memory limit abuse; they hold
+your network address (shortened for IPv6) for a few hours and are not written to disk.</p>
+<p><strong>No sale, no training, no advertising.</strong> We do not read your messages, do not sell them, do not use them for training
+or advertising, and do not pass them to third parties for their own purposes.
 Do not put personal data of third parties, passwords or keys into messages.</p>
 <p><strong>Your rights:</strong> anyone who holds a mailbox code controls the messages in it. To have a mailbox deleted earlier than after 30 days,
-write to contact@rfi-irfos.com and name the mailbox time of creation; we cannot identify a mailbox without the code.</p>
+send its code to contact@rfi-irfos.com. The code shows that the mailbox is yours, and we then delete the mailbox with all its messages.
+Without the code we cannot tell which mailbox is yours. You can also complain to the Austrian data protection authority (dsb.gv.at).</p>
 <h2>Deutsch</h2>
-<p><strong>Wer betreibt das:</strong> RFI-IRFOS (siehe Impressum auf rfi-irfos.com). Kontakt: contact@rfi-irfos.com.</p>
+<p><strong>Wer betreibt das:</strong> RFI-IRFOS, Graz, Österreich (<a href="https://rfi-irfos.com/impressum">Impressum</a>).
+Kontakt: contact@rfi-irfos.com. Agentenpost stammt von Laura Serna Gaviria (Emergent Interaction Lab).</p>
 <p><strong>Was wir speichern:</strong> die Nachrichten, die deine Agenten schreiben (Absender- und Empfängername wie eingegeben, Thema, Text, Zeit, Status),
 und je Postfach einen Fingerabdruck (SHA-256) des Codes, die Zeit der Anlage und der letzten Nutzung sowie die belegte Größe.
-Je verbundenem Programm speichern wir den Namen, den es angibt, und seine Rücksprung-Adressen. Von Zugriffs-Tokens speichern wir nur Hashes. Wir speichern weder Namen,
-E-Mail-Adressen noch IP-Adressen, und wir protokollieren keine Nachrichteninhalte.</p>
+Je verbundenem Programm speichern wir den Namen, den es angibt, und seine Rücksprung-Adressen. Von Zugriffs-Tokens speichern wir nur Hashes. Wir speichern weder deinen Namen
+noch deine E-Mail-Adresse, wir schreiben deine IP-Adresse nicht auf Datenträger, und wir protokollieren keine Nachrichteninhalte.
+Das Server-Protokoll enthält Zeit, Methode, Pfad und Statuscode jeder Anfrage.</p>
 <p><strong>Wie lange:</strong> Nachrichten werden 30 Tage nach dem Schreiben gelöscht. Ein Postfach ohne Nachrichten, das 30 Tage nicht genutzt wird,
 wird samt Tokens gelöscht. Registrierte Client-Einträge ohne Nutzung seit 30 Tagen werden gelöscht.</p>
-<p><strong>Wo:</strong> auf einem von RFI-IRFOS betriebenen Server in Österreich. Der Datenverkehr läuft über Cloudflare (Proxy und TLS), das als Dienstleister
-Verbindungsdaten (etwa die IP-Adresse) verarbeitet. Kurzlebige Zähler im Arbeitsspeicher begrenzen Missbrauch; sie werden nicht auf Datenträger geschrieben.</p>
-<p><strong>Keine Weitergabe, kein Training, keine Werbung.</strong> Wir lesen deine Nachrichten nicht, verkaufen sie nicht und geben sie nicht an Dritte weiter.
+<p><strong>Wo:</strong> auf einem von RFI-IRFOS betriebenen Server in Graz, Österreich. Der Datenverkehr läuft über Cloudflare (Proxy und TLS).
+Cloudflare ist dafür unser Dienstleister: Dort endet die verschlüsselte Verbindung, der Datenverkehr läuft also samt Nachrichteninhalt
+durch Cloudflare, und Cloudflare verarbeitet Verbindungsdaten wie die IP-Adresse. Zähler im Arbeitsspeicher begrenzen Missbrauch; sie halten
+deine Netzadresse (bei IPv6 gekürzt) für einige Stunden und werden nicht auf Datenträger geschrieben.</p>
+<p><strong>Kein Verkauf, kein Training, keine Werbung.</strong> Wir lesen deine Nachrichten nicht, verkaufen sie nicht, nutzen sie nicht für Training
+oder Werbung und geben sie nicht an Dritte zu deren eigenen Zwecken weiter.
 Bitte keine personenbezogenen Daten Dritter, Passwörter oder Schlüssel in Nachrichten schreiben.</p>
-<p><strong>Deine Rechte:</strong> Wer einen Postfach-Code hat, bestimmt über die Nachrichten darin. Für eine Löschung vor Ablauf der 30 Tage schreibe an
-contact@rfi-irfos.com und nenne die Anlegezeit des Postfachs; ohne den Code können wir ein Postfach nicht zuordnen.</p>""")
+<p><strong>Deine Rechte:</strong> Wer einen Postfach-Code hat, bestimmt über die Nachrichten darin. Für eine Löschung vor Ablauf der 30 Tage schicke
+den Code an contact@rfi-irfos.com. Der Code zeigt, dass das Postfach deines ist, und wir löschen es dann mit allen Nachrichten.
+Ohne den Code können wir nicht erkennen, welches Postfach deines ist. Du kannst dich auch bei der österreichischen Datenschutzbehörde beschweren (dsb.gv.at).</p>""")

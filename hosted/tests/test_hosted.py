@@ -9,6 +9,7 @@ import io
 import json
 import re
 import secrets
+import socket
 import sys
 import threading
 import types
@@ -197,8 +198,8 @@ def test_cors_preflight(svc):
 
 
 # ---- MCP surface -----------------------------------------------------------------------
-def test_tools_list_is_public_and_annotated(svc):
-    s, _, r = svc.rpc("tools/list")
+def test_tools_list_is_annotated(svc):
+    s, _, r = svc.rpc("tools/list", token=svc.connect()["access"])
     assert s == 200
     tools = {t["name"]: t for t in r["result"]["tools"]}
     assert set(tools) == {"handover_write", "handover_list", "handover_read",
@@ -213,32 +214,107 @@ def test_tools_list_is_public_and_annotated(svc):
 
 
 def test_initialize_names_the_online_server(svc):
-    s, _, r = svc.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                     "clientInfo": {"name": "t", "version": "1"}})
+    tok = svc.connect()["access"]
+    init = {"capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}
+    s, _, r = svc.rpc("initialize", dict(init, protocolVersion="2025-06-18"), token=tok)
     assert r["result"]["serverInfo"]["name"] == "agentenpost-online"
+    assert r["result"]["protocolVersion"] == "2025-06-18"
+    assert "Use " not in r["result"]["instructions"]  # a description, no orders to the model
+    s, _, r = svc.rpc("initialize", dict(init, protocolVersion="2099-01-01"), token=tok)
     assert r["result"]["protocolVersion"] == "2025-06-18"
 
 
-def test_tool_call_needs_a_token(svc):
+def test_every_mcp_request_needs_a_token(svc):
+    """A client must see on its first request (initialize) that this server wants OAuth."""
+    for method, mid in (("initialize", 1), ("tools/list", 1), ("ping", 1),
+                        ("notifications/initialized", None)):
+        s, hd, _ = svc.rpc(method, mid=mid)
+        assert s == 401, method
+        assert "resource_metadata=" in hd["www-authenticate"]
     s, hd, _ = svc.rpc("tools/call", {"name": "handover_list", "arguments": {}})
-    assert s == 401
-    assert "resource_metadata=" in hd["www-authenticate"]
+    assert s == 401 and "resource_metadata=" in hd["www-authenticate"]
     s, hd, _ = svc.rpc("tools/call", {"name": "handover_list", "arguments": {}}, token="nonsense")
+    assert s == 401
+    s, _, _ = svc.req("POST", "/mcp", b"{not json")
     assert s == 401
 
 
 def test_notification_gets_202_and_bad_json_400(svc):
-    s, _, r = svc.rpc("notifications/initialized", mid=None)
+    tok = svc.connect()["access"]
+    auth = {"Authorization": "Bearer " + tok}
+    s, _, r = svc.rpc("notifications/initialized", mid=None, token=tok)
     assert s == 202 and r is None
-    s, _, _ = svc.req("POST", "/mcp", b"{not json")
+    s, _, _ = svc.req("POST", "/mcp", b"{not json", auth)
     assert s == 400
-    s, _, r = svc.rpc("tools/list", {"x": 1})
+    s, _, r = svc.rpc("tools/list", {"x": 1}, token=tok)
     assert s == 200
-    s, _, _ = svc.req("POST", "/mcp", b"[]")
+    s, _, _ = svc.req("POST", "/mcp", b"[]", auth)
+    assert s == 400
+    s, _, _ = svc.req("POST", "/mcp", b"[" * 5000, auth)  # nesting deeper than the parser allows
     assert s == 400
     msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": [1]}
-    s, _, b = svc.req("POST", "/mcp", msg, ctype="json")
+    s, _, b = svc.req("POST", "/mcp", msg, auth, ctype="json")
     assert json.loads(b)["error"]["code"] == -32602
+
+
+def test_batches_are_refused(svc):
+    """One request, one message: a batch would carry many tool calls past the per-minute limit."""
+    tok = svc.connect()["access"]
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "handover_list", "arguments": {}}}
+    s, _, b = svc.req("POST", "/mcp", [call, call], {"Authorization": "Bearer " + tok}, ctype="json")
+    assert s == 400 and json.loads(b)["error"]["code"] == -32600
+
+
+def test_lone_surrogate_still_gets_an_answer(svc):
+    tok = svc.connect()["access"]
+    s, _, b = svc.req("POST", "/mcp", b'{"jsonrpc":"2.0","id":1,"method":"\\ud800"}',
+                      {"Authorization": "Bearer " + tok})
+    assert s == 200 and "error" in json.loads(b)
+
+
+def test_icon_is_served_and_pages_link_it(svc):
+    for path in ("/favicon.ico", "/icon.png"):
+        s, hd, b = svc.req("GET", path)
+        assert s == 200 and hd["content-type"] == "image/png" and b[:8] == b"\x89PNG\r\n\x1a\n"
+        assert hd["x-content-type-options"] == "nosniff"
+    s, hd, b = svc.req("GET", "/")
+    assert b'rel="icon"' in b and "img-src 'self'" in hd["content-security-policy"]
+
+
+def test_body_of_a_get_is_never_run_as_a_request(svc):
+    inner = b"GET /docs HTTP/1.1\r\nHost: x\r\n\r\n"
+    sock = socket.create_connection(("127.0.0.1", svc.port), timeout=10)
+    sock.sendall(b"GET /health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n"
+                 b"Content-Length: %d\r\n\r\n" % len(inner) + inner)
+    data = b""
+    while True:
+        chunk = sock.recv(65536)
+        if not chunk:
+            break
+        data += chunk
+    sock.close()
+    assert data.count(b"HTTP/1.1 ") == 1 and b'"status"' in data
+
+
+def test_purge_loop_survives_a_failing_round(svc, monkeypatch):
+    rounds = []
+
+    def boom():
+        rounds.append(1)
+        raise RuntimeError("disk trouble")
+
+    class Twice:
+        n = 0
+
+        def wait(self, _):
+            self.n += 1
+            return self.n >= 2
+
+    monkeypatch.setattr(svc.db, "purge", boom)
+    with contextlib.redirect_stderr(io.StringIO()) as err:
+        server.purge_loop(svc.app, Twice(), 0)
+    assert len(rounds) == 2 and "purge failed: RuntimeError" in err.getvalue()
 
 
 def test_write_list_read_ack_roundtrip(svc):
@@ -421,14 +497,14 @@ def test_loopback_port_may_differ(svc):
 def test_authorize_requires_pkce_s256_and_code_flow(svc):
     _, reg = svc.register()
     cid = reg["client_id"]
-    s, hd, _ = svc.req("GET", svc.authorize_url(cid, "A" * 43, code_challenge_method="plain"))
-    assert s == 303 and "error=invalid_request" in hd["location"] and "state=st4te" in hd["location"]
+    # A wrong request gets an error page and never a redirect: registration is open, so an error
+    # redirect would turn this host into a jump address to any page.
+    for extra in ({"code_challenge_method": "plain"}, {"response_type": "token"},
+                  {"resource": "https://other.example/mcp"}, {"state": "x" * 600}):
+        s, hd, _ = svc.req("GET", svc.authorize_url(cid, "A" * 43, **extra))
+        assert s == 400 and "location" not in hd, extra
     s, hd, _ = svc.req("GET", svc.authorize_url(cid, "short"))
-    assert s == 303 and "error=invalid_request" in hd["location"]
-    s, hd, _ = svc.req("GET", svc.authorize_url(cid, "A" * 43, response_type="token"))
-    assert s == 303 and "unsupported_response_type" in hd["location"]
-    s, hd, _ = svc.req("GET", svc.authorize_url(cid, "A" * 43, resource="https://other.example/mcp"))
-    assert s == 303 and "invalid_target" in hd["location"]
+    assert s == 400 and "location" not in hd
     s, _, _ = svc.req("GET", svc.authorize_url(cid, "A" * 43, resource=svc.cfg.resource))
     assert s == 200
 
@@ -685,3 +761,50 @@ def test_client_ip_uses_the_tunnel_header_only_when_trusted(tmp_path):
         assert s.req("POST", "/register", {"redirect_uris": [REDIRECT]}, h2, ctype="json")[0] == 429
     finally:
         s.close()
+
+
+def test_ipv6_senders_are_counted_per_48(tmp_path):
+    s = make(tmp_path, trust_proxy=True, reg_per_hour=1)
+    try:
+        body = {"redirect_uris": [REDIRECT]}
+        first = {"CF-Connecting-IP": "2001:db8:1:1::5"}
+        same_48 = {"CF-Connecting-IP": "2001:db8:1:ffff::9"}  # other /64 of the same /48
+        other_48 = {"CF-Connecting-IP": "2001:db8:2::1"}
+        assert s.req("POST", "/register", body, first, ctype="json")[0] == 201
+        assert s.req("POST", "/register", body, same_48, ctype="json")[0] == 429
+        assert s.req("POST", "/register", body, other_48, ctype="json")[0] == 201
+    finally:
+        s.close()
+
+
+def test_full_client_table_makes_room_instead_of_locking_everyone_out(svc, monkeypatch):
+    monkeypatch.setattr(dbmod, "MAX_CLIENTS", 3)
+    a = svc.connect()  # holds a token and must stay
+    ids = []
+    for i in range(4):
+        svc.clock.t += 1000
+        status, reg = svc.register(f"c{i}")
+        assert status == 201, reg
+        ids.append(reg["client_id"])
+    assert svc.db.get_client(a["client_id"]) is not None
+    assert svc.db.get_client(ids[0]) is None and svc.db.get_client(ids[1]) is None
+    assert svc.db.get_client(ids[2]) is not None and svc.db.get_client(ids[3]) is not None
+
+
+def test_full_mailboxes_cannot_use_up_the_shared_storage():
+    assert dbmod.MAX_BOXES * dbmod.MAX_BOX_BYTES <= dbmod.MAX_TOTAL_BYTES
+
+
+def test_limiter_keeps_recent_keys_when_it_has_to_forget(monkeypatch):
+    monkeypatch.setattr(limits, "MAX_KEYS", 10)
+    clock = Clock()
+    lim = limits.RateLimiter(clock=clock)
+    for i in range(11):
+        clock.t += 1
+        assert lim.allow(("flood", i), 1, 3600)
+    clock.t += 1
+    assert lim.allow("busy", 1, 3600)
+    clock.t += 1
+    assert lim.allow(("flood", 99), 1, 3600)  # table over the mark: the oldest keys go
+    assert not lim.allow("busy", 1, 3600)     # the recent key is still counted
+    assert len(lim.hits) <= 10

@@ -29,11 +29,13 @@ CODE_TTL = 600            # authorization code: 10 minutes
 REQUEST_TTL = 900         # pending consent page: 15 minutes
 ACCESS_TTL = 3600         # access token: 1 hour
 REFRESH_TTL = 30 * 86400  # refresh token: 30 days
-MAX_BOXES = 5000
+MAX_BOXES = 2000
 MAX_CLIENTS = 20000
 MAX_MESSAGES = 500
 MAX_BOX_BYTES = 5 * 1024 * 1024
-MAX_TOTAL_BYTES = 2 * 1024 ** 3  # all mailboxes together, so the host disk is never at risk
+# All mailboxes together, so the host disk is never at risk. MAX_BOXES * MAX_BOX_BYTES stays
+# below it: full mailboxes of some users can then never use up the room of all the others.
+MAX_TOTAL_BYTES = 10 * 1024 ** 3
 
 _B32 = re.compile(r"[^A-Z2-7]")
 
@@ -112,12 +114,23 @@ class DB:
 
     # ---- clients (dynamic registration) --------------------------------
     def add_client(self, name, redirect_uris):
-        if self._q("SELECT COUNT(*) FROM clients")[0][0] >= MAX_CLIENTS:
-            raise Full("client table full")
-        cid = "apo_" + secrets.token_urlsafe(18)
         t = self.now()
-        self._x("INSERT INTO clients VALUES (?,?,?,?,?)",
-                (cid, name, json.dumps(redirect_uris), t, t))
+        with self.lock:
+            if self._q("SELECT COUNT(*) FROM clients")[0][0] >= MAX_CLIENTS:
+                # Full. Make room by dropping the oldest entries that hold no token and are not
+                # in the middle of a sign-in. A flood of registrations then pushes out its own
+                # entries and cannot lock everyone else out.
+                self._x("DELETE FROM clients WHERE client_id IN (SELECT client_id FROM clients "
+                        "WHERE client_id NOT IN (SELECT client_id FROM tokens) "
+                        "AND client_id NOT IN (SELECT client_id FROM requests WHERE created>?) "
+                        "AND client_id NOT IN (SELECT client_id FROM codes WHERE expires>?) "
+                        "ORDER BY last_used LIMIT ?)",
+                        (t - REQUEST_TTL, t, max(1, MAX_CLIENTS // 20)))
+                if self._q("SELECT COUNT(*) FROM clients")[0][0] >= MAX_CLIENTS:
+                    raise Full("client table full")
+            cid = "apo_" + secrets.token_urlsafe(18)
+            self._x("INSERT INTO clients VALUES (?,?,?,?,?)",
+                    (cid, name, json.dumps(redirect_uris), t, t))
         return cid
 
     def get_client(self, client_id):
@@ -177,8 +190,10 @@ class DB:
     # ---- pending consent requests ---------------------------------------
     def add_request(self, client_id, redirect_uri, code_challenge, state):
         sid = new_secret()
+        t = self.now()
+        self._x("DELETE FROM requests WHERE created<?", (t - REQUEST_TTL,))  # keep the table small
         self._x("INSERT INTO requests VALUES (?,?,?,?,?,NULL,0,?)",
-                (sid, client_id, redirect_uri, code_challenge, state, self.now()))
+                (sid, client_id, redirect_uri, code_challenge, state, t))
         return sid
 
     def get_request(self, sid):

@@ -6,7 +6,8 @@ Pure Python standard library, no dependencies.
 
 There are no user accounts. The consent page either creates a mailbox (its 160 bit code is
 shown once, only a SHA-256 fingerprint is stored) or joins an existing one with its code.
-Every access token is bound to one mailbox. Messages are the plain files of
+Every access token is bound to one mailbox. Every request to `/mcp` needs a token, `initialize`
+included, and carries one JSON-RPC message (batches are refused). Messages are the plain files of
 [`../agentenpost/server/store.py`](../agentenpost/server/store.py), one folder per mailbox, so
 all its checks (secret filter, header injection, address rules) apply unchanged.
 
@@ -27,12 +28,16 @@ tunnel sets `CF-Connecting-IP`. Listen on a loopback address only and put TLS in
 
 ## Limits
 
-32 KB per text field, 500 messages and 5 MB per mailbox, 2 GB for all mailboxes together,
-60 tool calls per minute per mailbox, 5 new mailboxes per hour and 20 client registrations per
-hour per address. Messages are deleted 30 days after they were written. Mailboxes that nobody
-confirmed are deleted after one day, empty ones after 30 days without use. Counters are in
-memory and never written to disk. Logs hold method, path, status and time, no query strings,
-addresses or contents.
+32 KB per text field, 500 messages and 5 MB per mailbox, 2000 mailboxes and 10 GB for all
+mailboxes together, 60 tool calls per minute per mailbox, 5 new mailboxes per hour and 20 client
+registrations per hour per address (an IPv6 /48 counts as one address). When the client table is
+full, the oldest entries without a token make room. Messages are deleted 30 days after they were
+written. Mailboxes that nobody confirmed are deleted after one day, empty ones after 30 days
+without use. Counters are in memory and never written to disk. Logs hold method, path, status
+and time, no query strings, addresses or contents.
+
+This is an open service without accounts. The limits keep the host safe and stop one sender from
+locking others out cheaply; they do not stop a sender who controls many networks.
 
 ## Tests
 

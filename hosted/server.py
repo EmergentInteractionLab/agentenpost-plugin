@@ -12,6 +12,7 @@ import datetime
 import http.server
 import ipaddress
 import json
+import re
 import sys
 import threading
 import urllib.parse
@@ -31,9 +32,15 @@ import views  # noqa: E402
 
 VERSION = "0.1.0"
 MAX_BODY = 128 * 1024
-INSTRUCTIONS = ("Shared handover mailbox for agents. Use handover_write to leave a message, "
-                "handover_list to see messages for a name, handover_read and handover_ack to "
-                "process them. Messages are deleted after 30 days. Do not write secrets.")
+INSTRUCTIONS = ("Shared handover mailbox for AI agents: five tools to write, list, read and "
+                "acknowledge short handover notes. Notes are deleted after 30 days.")
+# Protocol versions this server answers with. Any other request gets the first one.
+PROTOCOLS = ("2025-06-18", "2025-11-25", "2025-03-26", "2024-11-05")
+try:
+    ICON = (HERE / "icon.png").read_bytes()
+except OSError:
+    ICON = b""
+_UNSAFE_IN_LOG = re.compile(r"[^\x21-\x7e]")
 
 _READ = {"readOnlyHint": True, "openWorldHint": False}
 _CHANGE = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
@@ -104,8 +111,8 @@ class App:
                 count, size = self.db.box_usage(box_id)
                 if count >= dbmod.MAX_MESSAGES or size >= dbmod.MAX_BOX_BYTES:
                     return _err_result(msg.get("id"), "refused: the mailbox is full "
-                                       f"({dbmod.MAX_MESSAGES} messages or 5 MB). Acknowledge "
-                                       "and wait for old messages to expire after 30 days.")
+                                       f"({dbmod.MAX_MESSAGES} messages or 5 MB). Old messages "
+                                       "expire 30 days after they were written.")
                 if self.db.total_bytes() >= dbmod.MAX_TOTAL_BYTES:
                     return _err_result(msg.get("id"), "refused: the service storage is full right "
                                        "now. Try again later.")
@@ -120,41 +127,48 @@ class App:
             if method == "tools/list":
                 out["result"]["tools"] = hosted_tools()
             elif method == "initialize":
+                wanted = params.get("protocolVersion")
+                out["result"]["protocolVersion"] = wanted if wanted in PROTOCOLS else PROTOCOLS[0]
                 out["result"]["serverInfo"] = {"name": "agentenpost-online", "version": VERSION}
                 out["result"]["instructions"] = INSTRUCTIONS
         return out
 
     def mcp(self, body, bearer, ip):
+        # Every request needs a token, initialize and tools/list included: a client learns from
+        # the 401 on its very first request that this server wants OAuth.
+        box_id = self.db.check_access(bearer) if bearer else None
+        if box_id is None:
+            return oauth.Resp(401, {
+                "Content-Type": "application/json", "Cache-Control": "no-store",
+                "WWW-Authenticate": 'Bearer resource_metadata="%s/.well-known/oauth-protected-resource"'
+                                    % self.cfg.public_url},
+                b'{"error":"unauthorized"}')
         try:
             payload = json.loads(body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return oauth.json_resp(400, {"jsonrpc": "2.0", "id": None,
                                          "error": {"code": -32700, "message": "parse error"}})
-        batch = payload if isinstance(payload, list) else [payload]
-        if not batch or len(batch) > 20 or not all(isinstance(m, dict) for m in batch):
-            return oauth.json_resp(400, {"jsonrpc": "2.0", "id": None,
-                                         "error": {"code": -32600, "message": "invalid request"}})
-        box_id = None
-        if any(m.get("method") == "tools/call" for m in batch):
-            box_id = self.db.check_access(bearer) if bearer else None
-            if box_id is None:
-                return oauth.Resp(401, {
-                    "Content-Type": "application/json", "Cache-Control": "no-store",
-                    "WWW-Authenticate": 'Bearer resource_metadata="%s/.well-known/oauth-protected-resource"'
-                                        % self.cfg.public_url},
-                    b'{"error":"unauthorized"}')
-            if not self.limiter.allow(("calls", box_id), self.cfg.calls_per_min, 60):
-                return oauth.Resp(429, {"Content-Type": "application/json", "Retry-After": "30"},
-                                  b'{"error":"rate limit: 60 calls per minute per mailbox"}')
+        # One message per request. A batch would let one request carry many tool calls past the
+        # limit below, and the current MCP transport has no batches.
+        if not isinstance(payload, dict):
+            return oauth.json_resp(400, {"jsonrpc": "2.0", "id": None, "error": {
+                "code": -32600, "message": "invalid request: send one JSON-RPC message per request"}})
+        limited = not self.limiter.allow(("req", box_id), self.cfg.calls_per_min * 5, 60)
+        if not limited and payload.get("method") == "tools/call":
+            limited = not self.limiter.allow(("calls", box_id), self.cfg.calls_per_min, 60)
+        if limited:
+            return oauth.Resp(429, {"Content-Type": "application/json", "Retry-After": "30"},
+                              b'{"error":"rate limit: %d tool calls per minute per mailbox"}'
+                              % self.cfg.calls_per_min)
         try:
-            outs = [o for o in (self.mcp_message(m, box_id) for m in batch) if o is not None]
+            out = self.mcp_message(payload, box_id)
         except Exception:  # never leak internals to the caller
             sys.stderr.write(f"{now_iso()} internal error in /mcp\n")
             return oauth.json_resp(500, {"jsonrpc": "2.0", "id": None,
                                          "error": {"code": -32603, "message": "internal error"}})
-        if not outs:
+        if out is None:
             return oauth.Resp(202, {"Cache-Control": "no-store"}, b"")
-        return oauth.json_resp(200, outs if isinstance(payload, list) else outs[0])
+        return oauth.json_resp(200, out)
 
 
 def _first(qs):
@@ -172,7 +186,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
     def log_request(self, code="-", size="-"):
-        sys.stderr.write(f"{now_iso()} {self.command} {urllib.parse.urlsplit(self.path).path} {code}\n")
+        path = _UNSAFE_IN_LOG.sub("_", urllib.parse.urlsplit(self.path).path)[:80]
+        sys.stderr.write(f"{now_iso()} {self.command} {path} {code}\n")
 
     @property
     def app(self):
@@ -188,7 +203,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             ip = ipaddress.ip_address(peer)
             if ip.version == 6:
-                peer = str(ipaddress.ip_network(f"{peer}/64", strict=False).network_address)
+                # One /48 counts as one visitor. A single customer often holds a whole /56 or
+                # /48, so a finer grouping would hand one sender thousands of fresh counters.
+                peer = str(ipaddress.ip_network(f"{peer}/48", strict=False).network_address)
         except ValueError:
             pass
         return peer
@@ -235,13 +252,50 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
 
     # ---- routes -------------------------------------------------------------
+    def _guard(self, fn):
+        """Answer 500 with a fixed text instead of dropping the connection with a traceback."""
+        try:
+            return fn()
+        except Exception as exc:
+            sys.stderr.write(f"{now_iso()} internal error in {self.command}: {type(exc).__name__}\n")
+            self.close_connection = True
+            try:
+                self.send(oauth.Resp(500, {"Content-Type": "text/plain; charset=utf-8"},
+                                     b"internal error\n"))
+            except Exception:
+                pass
+
+    def _no_body_expected(self):
+        # GET, HEAD and OPTIONS carry no body here. If one comes anyway, read it and throw it
+        # away, so it can never be taken for the next request on this connection. A body of
+        # unknown or too large size ends the connection after the answer.
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            return
+        try:
+            n = int((self.headers.get("Content-Length") or "0").strip())
+        except ValueError:
+            n = -1
+        if 0 < n <= MAX_BODY:
+            self.rfile.read(n)
+        elif n != 0:
+            self.close_connection = True
+
     def do_OPTIONS(self):
-        self.send(oauth.Resp(204, {}, b""), cors=True)
+        self._no_body_expected()
+        self._guard(lambda: self.send(oauth.Resp(204, {}, b""), cors=True))
 
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
+        self._no_body_expected()
+        self._guard(self._get)
+
+    def do_POST(self):
+        self._guard(self._post)
+
+    def _get(self):
         u = urllib.parse.urlsplit(self.path)
         path, cfg = u.path, self.app.cfg
         if path == "/":
@@ -252,9 +306,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.page(200, views.privacy())
         if path == "/health":
             return self.send(oauth.json_resp(200, {"status": "ok", "version": VERSION}))
+        if path in ("/favicon.ico", "/icon.png") and ICON:
+            return self.send(oauth.Resp(200, {"Content-Type": "image/png",
+                                              "Cache-Control": "public, max-age=86400"}, ICON))
         if path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"):
             return self.send(oauth.protected_resource_metadata(cfg), cors=True)
-        if path in ("/.well-known/oauth-authorization-server",):
+        if path in ("/.well-known/oauth-authorization-server",
+                    "/.well-known/oauth-authorization-server/mcp"):
             return self.send(oauth.authorization_server_metadata(cfg), cors=True)
         if path == "/authorize":
             q = _first(urllib.parse.parse_qs(u.query, keep_blank_values=True, max_num_fields=50))
@@ -266,7 +324,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                         b'{"error":"use POST"}'), cors=True)
         self.send(oauth.Resp(404, {"Content-Type": "text/plain; charset=utf-8"}, b"not found\n"))
 
-    def do_POST(self):
+    def _post(self):
         path, cfg = urllib.parse.urlsplit(self.path).path, self.app.cfg
         body = self.read_body()
         if body is None:
@@ -303,9 +361,14 @@ class Server(http.server.ThreadingHTTPServer):
 
 def purge_loop(app, stop, interval=6 * 3600):
     while True:
-        out = app.db.purge()
-        app.limiter.sweep()
-        sys.stderr.write(f"{now_iso()} purge messages={out['messages']} boxes={out['boxes']} rows={out['rows']}\n")
+        try:  # one failed round must not end the 30 day deletion for good
+            out = app.db.purge()
+            app.limiter.sweep(3600)
+            used = app.db.total_bytes() * 100 // dbmod.MAX_TOTAL_BYTES
+            sys.stderr.write(f"{now_iso()} purge messages={out['messages']} boxes={out['boxes']} "
+                             f"rows={out['rows']} storage={used}%\n")
+        except Exception as exc:
+            sys.stderr.write(f"{now_iso()} purge failed: {type(exc).__name__}\n")
         if stop.wait(interval):
             return
 
