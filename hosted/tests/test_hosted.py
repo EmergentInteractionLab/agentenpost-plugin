@@ -684,6 +684,7 @@ def test_tool_calls_are_counted_per_day_without_mailbox_or_content(svc):
     cols = [c[1] for c in svc.db._q("PRAGMA table_info(tool_calls)")]
     assert cols == ["day", "tool", "calls"]
     svc.clock.t += 86400  # the next day gets its own row
+    svc.refresh(a)  # the 1 hour access token has expired by now
     svc.call(a["access"], "handover_list", {})
     assert len(svc.db._q("SELECT 1 FROM tool_calls WHERE tool='handover_list'")) == 2
 
