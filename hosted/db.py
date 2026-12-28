@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS tokens (
   box_id TEXT NOT NULL, family TEXT NOT NULL, access_expires REAL NOT NULL,
   refresh_expires REAL NOT NULL, state TEXT NOT NULL DEFAULT 'active');
 CREATE INDEX IF NOT EXISTS tokens_family ON tokens(family);
+CREATE TABLE IF NOT EXISTS tool_calls (
+  day TEXT NOT NULL, tool TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, tool));
 """
 
 
@@ -167,6 +170,12 @@ class DB:
 
     def touch_box(self, box_id):
         self._x("UPDATE boxes SET last_used=? WHERE box_id=?", (self.now(), box_id))
+
+    def count_tool(self, tool):
+        """Usage statistics: calls per tool and day (UTC). No mailbox, no client, no content."""
+        day = time.strftime("%Y-%m-%d", time.gmtime(self.now()))
+        self._x("INSERT INTO tool_calls (day, tool, calls) VALUES (?, ?, 1) "
+                "ON CONFLICT(day, tool) DO UPDATE SET calls = calls + 1", (day, tool))
 
     def set_box_bytes(self, box_id, size):
         self._x("UPDATE boxes SET bytes=? WHERE box_id=?", (int(size), box_id))

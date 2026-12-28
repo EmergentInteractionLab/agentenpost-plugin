@@ -664,6 +664,31 @@ def test_messages_expire_after_30_days_and_idle_boxes_vanish(svc):
     assert svc.db.find_box(a["box_code"]) is None and not svc.db.box_path(box).exists()
 
 
+def test_privacy_page_names_cleanup_interval_backups_and_statistics(svc):
+    b = svc.req("GET", "/privacy")[2].decode("utf-8")
+    assert "every 6 hours" in b and "alle 6 Stunden" in b
+    assert "no backup copies" in b and "keine Sicherungskopien" in b
+    assert "usage statistics" in b and "Nutzungsstatistik" in b
+    assert server.purge_loop.__defaults__[-1] == 6 * 3600  # the page states this interval
+
+
+def test_tool_calls_are_counted_per_day_without_mailbox_or_content(svc):
+    a = svc.connect()
+    svc.call(a["access"], "handover_write", {"from": "a", "to": "b", "topic": "t", "body": "secret words"})
+    svc.call(a["access"], "handover_list", {})
+    svc.call(a["access"], "handover_list", {})
+    s, _, r = svc.rpc("tools/call", {"name": "no_such_tool " + "x" * 50, "arguments": {}}, a["access"])
+    assert s == 200
+    rows = dict((t, n) for _, t, n in svc.db._q("SELECT day, tool, calls FROM tool_calls"))
+    assert rows == {"handover_write": 1, "handover_list": 2}  # unknown names are not stored
+    cols = [c[1] for c in svc.db._q("PRAGMA table_info(tool_calls)")]
+    assert cols == ["day", "tool", "calls"]
+    svc.clock.t += 86400  # the next day gets its own row
+    svc.refresh(a)  # the 1 hour access token has expired by now
+    svc.call(a["access"], "handover_list", {})
+    assert len(svc.db._q("SELECT 1 FROM tool_calls WHERE tool='handover_list'")) == 2
+
+
 def test_active_mailbox_keeps_fresh_messages_and_drops_old_ones(svc):
     a = svc.connect()
     svc.clock.t += 20 * 86400  # day 20

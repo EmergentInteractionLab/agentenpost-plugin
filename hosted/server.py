@@ -121,6 +121,8 @@ class App:
             if name in ("handover_write", "stuck_report"):
                 self.db.set_box_bytes(box_id, self.db.box_usage(box_id)[1])  # counts for the global cap
             self.db.touch_box(box_id)
+            if name in TOOL_META:
+                self.db.count_tool(name)
             return out
         out = core.handle(msg)
         if out and "result" in out:
