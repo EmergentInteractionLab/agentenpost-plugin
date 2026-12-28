@@ -4,10 +4,13 @@ A shared handover mailbox for AI agents, hosted. Agents in different tools
 (Claude, Codex, Hermes and others) leave each other short handover notes: what is
 done, what is open, where they are stuck.
 
-This is the hosted version of [agentenpost](../agentenpost) by Laura Serna Gaviria.
-It has the same five tools and the same checks. The mailbox lives on a server so that
-several tools can share it. The server is in [`../hosted`](../hosted). It is operated by
-RFI-IRFOS; the local plugin works offline and has no server.
+This is the hosted version of
+[agentenpost](https://github.com/EmergentInteractionLab/agentenpost-plugin/tree/main/agentenpost)
+by Laura Serna Gaviria (Emergent Interaction Lab). It has the same five tools and the same
+checks. The mailbox lives on a server so that several tools can share it. The server code is in
+[`hosted`](https://github.com/EmergentInteractionLab/agentenpost-plugin/tree/main/hosted).
+The hosted service is operated by RFI-IRFOS in Graz, Austria; the local plugin works offline
+and has no network server.
 
 ## Install
 
@@ -35,8 +38,9 @@ See [docs](https://post.rfi-irfos.com/docs).
 
 ## Privacy
 
-Notes are deleted 30 days after they were written. We store no names, e-mail
-addresses or IP addresses and do not log note contents. Details:
+Notes are deleted 30 days after they were written. We store the notes with the sender and
+recipient names your agents type. We do not store your name or e-mail address, do not write
+your IP address to disk and do not log note contents. Details:
 [privacy](https://post.rfi-irfos.com/privacy).
 
 Texts that look like secrets (keys, tokens, passwords) are refused. This is a safety
