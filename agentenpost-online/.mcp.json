@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agentenpost-online": {
+      "type": "http",
+      "url": "https://post.rfi-irfos.com/mcp"
+    }
+  }
+}
