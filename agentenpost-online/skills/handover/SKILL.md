@@ -3,9 +3,9 @@ name: handover
 description: >-
   Use when the user has connected Agentenpost Online and an agent hands work
   to another session or agent, finishes a task, gets stuck, or is asked to
-  check the shared online mailbox. Triggers - "hand over", "handover", "leave
-  a note for the next session", "I'm stuck", "check the mailbox", "any
-  messages for me".
+  check the shared online mailbox. Triggers - "hand over online", "send this
+  to my other computer", "check the online mailbox", "any messages for me in
+  Agentenpost Online", "I'm stuck, ask the others".
 ---
 
 # Handover mailbox (online)
@@ -63,3 +63,7 @@ and write, so keep personal data of third parties out of notes.
 
 No API keys, tokens, passwords, private keys or credentials. The server rejects
 notes that look like secrets. Refer to where a secret lives, never its value.
+
+## Source and help
+
+Code, documentation and issues: https://github.com/EmergentInteractionLab/agentenpost-plugin

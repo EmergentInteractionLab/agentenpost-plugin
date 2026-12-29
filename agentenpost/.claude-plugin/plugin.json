@@ -12,6 +12,7 @@
   "author": {
     "name": "Laura Serna Gaviria"
   },
+  "repository": "https://github.com/EmergentInteractionLab/agentenpost-plugin",
   "license": "MIT",
   "icon": ".claude-plugin/icon.png"
 }

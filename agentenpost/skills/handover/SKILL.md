@@ -66,3 +66,7 @@ Keep it short and concrete. A reader with no context should be able to continue.
 
 No API keys, tokens, passwords, private keys or credentials. The store rejects
 messages that look like secrets. Refer to where a secret lives, never its value.
+
+## Source and help
+
+Code, documentation and issues: https://github.com/EmergentInteractionLab/agentenpost-plugin
