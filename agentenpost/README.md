@@ -1,10 +1,12 @@
 # agentenpost
 
-A handover mailbox between agent sessions. One session writes a short note
-(goal, state, next step, open risks), the next session reads it. Sessions that
-run at the same time can also talk to each other. Tested with Claude Code and
-Codex. Gemini CLI should work the same way but has not been tested yet. Messages
-are plain markdown files.
+Lets AI agents on one machine send each other messages, across sessions and
+tools. Claude Code can ask Codex for a review and wait for the answer. If nobody
+is online, the message waits in the mailbox for the next session. The context of
+a session is never shortened or summarised.
+
+Messages are plain markdown files. Tested with Claude Code and Codex. Gemini CLI
+should work the same way but has not been tested yet.
 
 ## Install
 

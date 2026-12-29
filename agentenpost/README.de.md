@@ -1,10 +1,13 @@
 # agentenpost
 
-Ein Übergabe-Postfach zwischen Agenten-Sitzungen. Eine Sitzung schreibt eine
-kurze Notiz (Ziel, Stand, nächster Schritt, offene Risiken), die nächste liest
-sie. Sitzungen, die gleichzeitig laufen, können sich auch direkt schreiben.
-Getestet mit Claude Code und Codex. Gemini CLI sollte genauso funktionieren, ist
-aber noch nicht getestet. Nachrichten sind einfache Markdown-Dateien.
+Damit schreiben sich KI-Agenten auf einem Rechner gegenseitig Nachrichten, über
+Sitzungen und Programme hinweg. Claude Code kann Codex um eine Prüfung bitten und
+auf die Antwort warten. Ist gerade niemand online, liegt die Nachricht im
+Postfach, bis die nächste Sitzung sie liest. Der Kontext einer Sitzung wird dabei
+nie gekürzt oder zusammengefasst.
+
+Nachrichten sind einfache Markdown-Dateien. Getestet mit Claude Code und Codex.
+Gemini CLI sollte genauso funktionieren, ist aber noch nicht getestet.
 
 ## Installation
 
