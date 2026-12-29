@@ -178,6 +178,51 @@ def test_discovery_documents(svc):
     assert svc.req("GET", "/.well-known/oauth-protected-resource/mcp")[0] == 200
 
 
+def test_second_public_address_gets_its_own_oauth_documents(tmp_path):
+    s = Svc(tmp_path, alt_public_urls=["https://post.example.org/"])
+    try:
+        alt = {"Host": "post.example.org"}
+        d = json.loads(s.req("GET", "/.well-known/oauth-protected-resource", headers=alt)[2])
+        assert d["resource"] == "https://post.example.org/mcp"
+        assert d["authorization_servers"] == ["https://post.example.org"]
+        d = json.loads(s.req("GET", "/.well-known/oauth-authorization-server", headers=alt)[2])
+        assert d["issuer"] == "https://post.example.org"
+        assert d["token_endpoint"] == "https://post.example.org/token"
+        st, hd, _ = s.req("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+                          alt, ctype="json")
+        assert st == 401 and "https://post.example.org/.well-known/" in hd["www-authenticate"]
+        assert b"https://post.example.org/mcp" in s.req("GET", "/docs", headers=alt)[2]
+        # the default address is unchanged, and an unknown host never shows up anywhere
+        for h in ({}, {"Host": "evil.example.net"}):
+            d = json.loads(s.req("GET", "/.well-known/oauth-authorization-server", headers=h)[2])
+            assert d["issuer"] == s.cfg.public_url
+            st, hd, _ = s.req("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+                              h, ctype="json")
+            assert s.cfg.public_url in hd["www-authenticate"] and "evil" not in hd["www-authenticate"]
+            assert b"evil" not in s.req("GET", "/docs", headers=h)[2]
+    finally:
+        s.close()
+
+
+def test_one_mailbox_works_through_both_addresses(tmp_path):
+    s = Svc(tmp_path, alt_public_urls=["https://post.example.org"])
+    try:
+        alt = {"Host": "post.example.org"}
+        conn = s.connect()
+        token = conn["access"]
+        # a client that found the server at the second address names that address as resource
+        ok = s.authorize_url(conn["client_id"], conn["challenge"], resource="https://post.example.org/mcp")
+        assert s.req("GET", ok, headers=alt)[0] == 200
+        other = s.authorize_url(conn["client_id"], conn["challenge"], resource="https://elsewhere.example/mcp")
+        assert s.req("GET", other, headers=alt)[0] == 400
+        h = dict(alt, Authorization="Bearer " + token)
+        st, _, b = s.req("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                         h, ctype="json")
+        assert st == 200 and len(json.loads(b)["result"]["tools"]) == 5
+    finally:
+        s.close()
+
+
 def test_public_pages_and_health(svc):
     s, hd, b = svc.req("GET", "/")
     assert s == 200 and b"Laura Serna Gaviria" in b and b"noindex" not in b

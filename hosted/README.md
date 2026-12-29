@@ -22,7 +22,9 @@ all its checks (secret filter, header injection, address rules) apply unchanged.
 
 ## Settings (environment)
 
-`APO_PUBLIC_URL` (public https address, used in the OAuth documents), `APO_DATA_DIR`,
+`APO_PUBLIC_URL` (public https address, used in the OAuth documents), `APO_ALT_PUBLIC_URLS`
+(more public addresses of the same server, comma separated; each request gets the OAuth
+documents of the address it came to), `APO_DATA_DIR`,
 `APO_HOST` (default `127.0.0.1`), `APO_PORT` (default `8212`), `APO_TRUST_PROXY=1` when a local
 tunnel sets `CF-Connecting-IP`. Listen on a loopback address only and put TLS in front.
 
