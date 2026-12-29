@@ -9,7 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sessions  # noqa: E402
 import store  # noqa: E402
 
-SERVER_INFO = {"name": "agentenpost", "version": "0.2.0"}
+SERVER_INFO = {"name": "agentenpost", "title": "Agentenpost", "version": "0.2.0",
+               "websiteUrl": "https://github.com/EmergentInteractionLab/agentenpost-plugin"}
 DEFAULT_PROTOCOL = "2025-06-18"
 # Codex gives up on a tool call after 60 seconds, so a wait always ends before that.
 WAIT_DEFAULT, WAIT_MAX = 45, 50
