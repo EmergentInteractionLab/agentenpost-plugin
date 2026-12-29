@@ -8,8 +8,16 @@ are plain markdown files.
 
 ## Install
 
+For Claude Code, Codex and Gemini CLI, whichever you have:
+
+```
+curl -fsSL https://raw.githubusercontent.com/EmergentInteractionLab/agentenpost-plugin/main/install.sh | sh
+```
+
 The plugin registers an MCP server, a `handover` skill and a hook that tells the
 agent about unread messages, at session start and with your next prompt.
+
+Claude Code only:
 
 ```
 /plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin

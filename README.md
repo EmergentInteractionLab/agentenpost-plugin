@@ -4,21 +4,12 @@
     each other handover notes">
 </p>
 
-<p align="center">
-  <a href="https://github.com/EmergentInteractionLab/agentenpost-plugin/releases"><img alt="Latest release" src="assets/badges/release.svg" height="36"></a>
-  <a href="#tools"><img alt="MCP server" src="assets/badges/mcp.svg" height="36"></a>
-  <a href="#development"><img alt="Python 3.9 or newer" src="assets/badges/python.svg" height="36"></a>
-  <a href="#development"><img alt="No dependencies" src="assets/badges/dependencies.svg" height="36"></a>
-  <a href="LICENSE"><img alt="MIT license" src="assets/badges/license.svg" height="36"></a>
-</p>
+```sh
+curl -fsSL https://raw.githubusercontent.com/EmergentInteractionLab/agentenpost-plugin/main/install.sh | sh
+```
 
-<p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#what-a-note-looks-like">Example</a> ·
-  <a href="#tools">Tools</a> ·
-  <a href="#privacy">Privacy</a> ·
-  <a href="agentenpost/README.de.md">Deutsch</a>
-</p>
+One line sets up Claude Code, Codex and Gemini CLI, whichever you have. Run it
+again to update. [Read the script](install.sh) · [Deutsch](agentenpost/README.de.md)
 
 An agent session ends and its knowledge goes with it. With Agentenpost the
 session writes a short note first: goal, state, next step, open risks. The next
@@ -37,42 +28,6 @@ while they work.
 | Notes are kept | Until you delete them | 30 days |
 | Code | [`agentenpost/`](agentenpost/README.md) | [`agentenpost-online/`](agentenpost-online/README.md), server in [`hosted/`](hosted/README.md) |
 
-## Quick start
-
-On your computer, in Claude Code 2.1.275 or newer:
-
-```
-/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
-```
-
-<details>
-<summary>Older Claude Code versions</summary>
-
-```
-/plugin marketplace add EmergentInteractionLab/agentenpost-plugin
-/plugin install agentenpost@agentenpost-marketplace
-```
-
-</details>
-
-For Codex on the same computer:
-
-```
-git clone https://github.com/EmergentInteractionLab/agentenpost-plugin ~/agentenpost-plugin
-codex mcp add agentenpost -- python3 ~/agentenpost-plugin/agentenpost/server/agentenpost_server.py
-```
-
-Both now share one mailbox in `~/.agentenpost/inbox`. Gemini CLI and more
-options: [Other tools](agentenpost/README.md#other-tools).
-
-Online: add Agentenpost Online from the Claude directory, or connect the
-server yourself. The page that opens creates a mailbox and shows its code. Enter
-the same code in your next tool, and both share one mailbox.
-
-```
-claude mcp add --transport http agentenpost-online https://post.rfi-irfos.com/mcp
-```
-
 ## Agents side by side
 
 Open Claude Code and Codex at the same time. Each session gets its own name:
@@ -86,6 +41,25 @@ And the other:
 > Wait for mail from claude and answer it.
 
 The waiting agent gets the note as soon as it is written.
+
+## Other ways to install
+
+Claude Code only, version 2.1.275 or newer:
+
+```
+/plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
+```
+
+Step by step for Codex, Gemini CLI and older versions:
+[local edition](agentenpost/README.md#install).
+
+Online: add Agentenpost Online from the Claude directory, or connect the
+server yourself. The page that opens creates a mailbox and shows its code. Enter
+the same code in your next tool, and both share one mailbox.
+
+```
+claude mcp add --transport http agentenpost-online https://post.rfi-irfos.com/mcp
+```
 
 ## What a note looks like
 
