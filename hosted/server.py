@@ -135,7 +135,7 @@ class App:
                 out["result"]["instructions"] = INSTRUCTIONS
         return out
 
-    def mcp(self, body, bearer, ip):
+    def mcp(self, body, bearer, ip, cfg=None):
         # Every request needs a token, initialize and tools/list included: a client learns from
         # the 401 on its very first request that this server wants OAuth.
         box_id = self.db.check_access(bearer) if bearer else None
@@ -143,7 +143,7 @@ class App:
             return oauth.Resp(401, {
                 "Content-Type": "application/json", "Cache-Control": "no-store",
                 "WWW-Authenticate": 'Bearer resource_metadata="%s/.well-known/oauth-protected-resource"'
-                                    % self.cfg.public_url},
+                                    % (cfg or self.cfg).public_url},
                 b'{"error":"unauthorized"}')
         try:
             payload = json.loads(body.decode("utf-8"))
@@ -299,11 +299,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _get(self):
         u = urllib.parse.urlsplit(self.path)
-        path, cfg = u.path, self.app.cfg
+        path, cfg = u.path, self.app.cfg.for_host(self.headers.get("Host"))
         if path == "/":
             return self.page(200, views.landing())
         if path == "/docs":
-            return self.page(200, views.docs())
+            return self.page(200, views.docs(cfg.resource))
         if path == "/privacy":
             return self.page(200, views.privacy())
         if path == "/health":
@@ -327,7 +327,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(oauth.Resp(404, {"Content-Type": "text/plain; charset=utf-8"}, b"not found\n"))
 
     def _post(self):
-        path, cfg = urllib.parse.urlsplit(self.path).path, self.app.cfg
+        path = urllib.parse.urlsplit(self.path).path
+        cfg = self.app.cfg.for_host(self.headers.get("Host"))
         body = self.read_body()
         if body is None:
             self.close_connection = True
@@ -336,7 +337,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/mcp":
             auth = self.headers.get("Authorization") or ""
             bearer = auth[7:].strip() if auth[:7].lower() == "bearer " else None
-            return self.send(app.mcp(body, bearer, ip), cors=True)
+            return self.send(app.mcp(body, bearer, ip, cfg), cors=True)
         if path == "/register":
             return self.send(oauth.register(app.db, cfg, app.limiter, ip, body), cors=True)
         if path == "/token":
@@ -385,7 +386,7 @@ def main(argv):
     stop = threading.Event()
     threading.Thread(target=purge_loop, args=(app, stop), daemon=True).start()
     sys.stderr.write(f"{now_iso()} agentenpost-online {VERSION} listening on {cfg.host}:{cfg.port} "
-                     f"public={cfg.public_url}\n")
+                     f"public={' '.join([cfg.public_url] + cfg.alt_public_urls)}\n")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

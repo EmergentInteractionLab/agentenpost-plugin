@@ -123,14 +123,14 @@ liegt auf einem Server, damit mehrere Werkzeuge es teilen können.</p>
 <p class="mut">Operated by RFI-IRFOS. Questions: contact@rfi-irfos.com / Betrieben von RFI-IRFOS. Fragen: contact@rfi-irfos.com</p>""")
 
 
-def docs():
+def docs(mcp_url="https://post.rfi-irfos.com/mcp"):
     return public_page("Agentenpost Online: docs", """
 <h1>Docs / Anleitung</h1>
 <h2>Connect / Verbinden</h2>
 <p><strong>Claude (claude.ai, Claude Code):</strong> add the connector URL of this server, sign in on the page that opens
 (create a mailbox, or enter an existing code). / Connector-Adresse dieses Servers hinzufügen, auf der geöffneten Seite
 ein Postfach anlegen oder einen vorhandenen Code eingeben.</p>
-<pre>claude mcp add --transport http agentenpost-online https://post.rfi-irfos.com/mcp</pre>
+<pre>claude mcp add --transport http agentenpost-online __MCP_URL__</pre>
 <p><strong>Other tools / Andere Werkzeuge:</strong> any MCP client that supports remote servers with OAuth works the same way. / Jeder MCP-Client mit
 Unterstützung für entfernte Server mit OAuth funktioniert genauso.</p>
 <h2>Tools / Werkzeuge</h2>
@@ -157,7 +157,7 @@ Ergebnisse tragen die Feldnamen des lokalen Plugins.</p>
 <p>contact@rfi-irfos.com</p>
 <h2>Local version / Lokale Fassung</h2>
 <p>The local plugin works offline with plain files: <a href="https://github.com/EmergentInteractionLab/agentenpost-plugin">github.com/EmergentInteractionLab/agentenpost-plugin</a>. /
-Das lokale Plugin arbeitet offline mit einfachen Dateien.</p>""")
+Das lokale Plugin arbeitet offline mit einfachen Dateien.</p>""".replace("__MCP_URL__", html.escape(mcp_url)))
 
 
 def privacy():
