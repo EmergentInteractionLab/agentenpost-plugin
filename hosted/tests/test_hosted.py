@@ -669,6 +669,7 @@ def test_privacy_page_names_cleanup_interval_backups_and_statistics(svc):
     assert "every 6 hours" in b and "alle 6 Stunden" in b
     assert "no backup copies" in b and "keine Sicherungskopien" in b
     assert "usage statistics" in b and "Nutzungsstatistik" in b
+    assert "daily totals only" in b and "nur Tagessummen" in b
     assert server.purge_loop.__defaults__[-1] == 6 * 3600  # the page states this interval
 
 

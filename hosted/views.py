@@ -172,7 +172,9 @@ For each program you connect we store the name it gives and its return addresses
 We do not store your name or e-mail address, we do not write your IP address to disk, and we do not log message contents.
 The server log holds the time, method, path and status code of each request.
 For usage statistics we count how often each tool is called per day, without mailbox, sender or content. We also read the counts that
-Cloudflare adds up for this address: requests per day by program name (user agent), country and status code, without IP addresses.</p>
+Cloudflare adds up for this address: requests per day by program name (user agent), country and status code, without IP addresses.
+Once a day we also add up from the stored data how many mailboxes exist, how many are new and how many were used, and how many programs
+are connected, grouped by the name a program gives. These are daily totals only, without mailbox codes, contents or addresses.</p>
 <p><strong>How long:</strong> messages are deleted 30 days after they were written. A mailbox without messages that is unused for 30 days is deleted with its
 access tokens. Registered client entries not used for 30 days are deleted. Cleanup runs every 6 hours, so a message can stay up to 6 hours
 longer than 30 days. We keep no backup copies of mailboxes: what is deleted is gone, and if the storage of the server fails, the messages are lost.</p>
@@ -195,7 +197,9 @@ Je verbundenem Programm speichern wir den Namen, den es angibt, und seine Rücks
 noch deine E-Mail-Adresse, wir schreiben deine IP-Adresse nicht auf Datenträger, und wir protokollieren keine Nachrichteninhalte.
 Das Server-Protokoll enthält Zeit, Methode, Pfad und Statuscode jeder Anfrage.
 Für die Nutzungsstatistik zählen wir, wie oft jedes Werkzeug pro Tag aufgerufen wird, ohne Postfach, Absender oder Inhalt. Außerdem lesen wir die Zahlen,
-die Cloudflare für diese Adresse zusammenzählt: Anfragen pro Tag nach Programmname (User-Agent), Land und Statuscode, ohne IP-Adressen.</p>
+die Cloudflare für diese Adresse zusammenzählt: Anfragen pro Tag nach Programmname (User-Agent), Land und Statuscode, ohne IP-Adressen.
+Einmal am Tag zählen wir außerdem aus den gespeicherten Daten zusammen, wie viele Postfächer es gibt, wie viele neu sind und wie viele genutzt wurden,
+und wie viele Programme verbunden sind, gruppiert nach dem Namen, den ein Programm angibt. Das sind nur Tagessummen, ohne Postfach-Codes, Inhalte oder Adressen.</p>
 <p><strong>Wie lange:</strong> Nachrichten werden 30 Tage nach dem Schreiben gelöscht. Ein Postfach ohne Nachrichten, das 30 Tage nicht genutzt wird,
 wird samt Tokens gelöscht. Registrierte Client-Einträge ohne Nutzung seit 30 Tagen werden gelöscht. Aufgeräumt wird alle 6 Stunden, eine Nachricht kann
 deshalb bis zu 6 Stunden länger als 30 Tage liegen. Von den Postfächern gibt es keine Sicherungskopien: Gelöschtes ist weg, und fällt der Speicher
