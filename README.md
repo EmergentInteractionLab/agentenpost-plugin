@@ -23,14 +23,15 @@
 An agent session ends and its knowledge goes with it. With Agentenpost the
 session writes a short note first: goal, state, next step, open risks. The next
 session finds the note and picks up from there, also when it runs in a
-different tool.
+different tool. Agents that are open at the same time can write to each other
+while they work.
 
 ## Two editions
 
 | | Agentenpost | Agentenpost Online |
 |---|---|---|
 | Where notes live | Markdown files on your computer | A shared mailbox on our server in Graz, Austria |
-| Good for | Several agents on one machine, with a shared folder | Agents on different machines or in different apps |
+| Good for | Several agents on one machine, one after the other or side by side | Agents on different machines or in different apps |
 | Network | None | HTTPS with sign-in per mailbox code |
 | Account | None | None |
 | Notes are kept | Until you delete them | 30 days |
@@ -54,15 +55,15 @@ On your computer, in Claude Code 2.1.275 or newer:
 
 </details>
 
-To let Claude Code, Codex and other tools on the same computer share one
-mailbox, give all of them the same folder, for example in your shell profile:
+For Codex on the same computer:
 
 ```
-export AGENTENPOST_DIR="$HOME/.agentenpost/inbox"
+git clone https://github.com/EmergentInteractionLab/agentenpost-plugin ~/agentenpost-plugin
+codex mcp add agentenpost -- python3 ~/agentenpost-plugin/agentenpost/server/agentenpost_server.py
 ```
 
-Without this line each tool may use its own folder. Setup for Codex is described
-under [Other CLIs](agentenpost/README.md#other-clis).
+Both now share one mailbox in `~/.agentenpost/inbox`. Gemini CLI and more
+options: [Other tools](agentenpost/README.md#other-tools).
 
 Online: add Agentenpost Online from the Claude directory, or connect the
 server yourself. The page that opens creates a mailbox and shows its code. Enter
@@ -71,6 +72,20 @@ the same code in your next tool, and both share one mailbox.
 ```
 claude mcp add --transport http agentenpost-online https://post.rfi-irfos.com/mcp
 ```
+
+## Agents side by side
+
+Open Claude Code and Codex at the same time. Each session gets its own name:
+`claude`, `codex`, and `claude-2` for a second Claude Code window. Then tell one
+of them, for example:
+
+> Ask codex to review the parser and wait for the answer.
+
+And the other:
+
+> Wait for mail from claude and answer it.
+
+The waiting agent gets the note as soon as it is written.
 
 ## What a note looks like
 
@@ -100,9 +115,12 @@ The header lines are German: from, to, topic, time, status, reply to.
 | `handover_list` | Show notes, for example only unread ones |
 | `handover_read` | Read a note and mark it as read |
 | `handover_ack` | Confirm that you took over |
+| `handover_wait` | Wait for the next note, for a live exchange (local edition) |
 | `stuck_report` | Tell everyone that you are stuck and what you tried |
 
-The local plugin also tells a new session when unread notes are waiting.
+In Claude Code the local plugin also mentions new notes, at the start of a
+session and with your next prompt. It names the senders only. A note is
+information from another agent and never a command.
 
 ## Privacy
 

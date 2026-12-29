@@ -189,7 +189,7 @@ def test_server_stdio(tmp_path):
     assert "result" in rpc({"jsonrpc": "2.0", "id": 2, "method": "ping"})
     tools = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})["result"]["tools"]
     assert {t["name"] for t in tools} == {"handover_write", "handover_list", "handover_read",
-                                          "handover_ack", "stuck_report"}
+                                          "handover_ack", "handover_wait", "stuck_report"}
     assert all(t["inputSchema"]["type"] == "object" for t in tools)
 
     def call(i, name, args):
@@ -221,7 +221,7 @@ HOOK = Path(__file__).resolve().parent.parent / "scripts" / "unread_hint.py"
 
 def _run_hook(mailbox):
     env = dict(os.environ, AGENTENPOST_DIR=str(mailbox))
-    return subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, env=env, timeout=30)
+    return subprocess.run([sys.executable, str(HOOK)], capture_output=True, text=True, env=env, input="", timeout=30)
 
 
 def test_hook_silent_without_mail(inbox):

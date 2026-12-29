@@ -9,6 +9,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "server"))
 import store  # noqa: E402
 
 
+def show(m):
+    print("von: %s\nan: %s\nthema: %s\nzeit: %s\nstatus: %s\nantwort-auf: %s\n\n%s" % (
+        m["von"], m["an"], m["thema"], m["zeit"], m["status"], m["antwort_auf"] or "", m["body"]))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="agentenpost", description="Handover mailbox between agent sessions.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -27,6 +32,12 @@ def main(argv=None):
     r = sub.add_parser("read", help="read a message")
     r.add_argument("file")
     r.add_argument("--keep-unread", action="store_true")
+    r.add_argument("--as", dest="reader", default=None,
+                   help="your name; a message to 'all' then stays unread for the others")
+
+    t = sub.add_parser("wait", help="wait for the next unread message and print it")
+    t.add_argument("--to", required=True, help="your name")
+    t.add_argument("--timeout", type=float, default=45, help="seconds (default 45)")
 
     a = sub.add_parser("ack", help="acknowledge a message")
     a.add_argument("file")
@@ -46,19 +57,23 @@ def main(argv=None):
             body = args.text if args.text is not None else sys.stdin.read()
             print(store.write_message(args.frm, args.to, args.topic, body, args.reply_to))
         elif args.cmd == "list":
-            for m in store.list_inbox(to=args.to, status=args.status):
+            for m in store.list_inbox(to=args.to, status=args.status, reader=args.to):
                 print("\t".join([m["file"], m["status"], m["von"], m["an"], m["thema"]]))
         elif args.cmd == "read":
-            m = store.read_message(args.file, mark_read=not args.keep_unread)
-            print("von: %s\nan: %s\nthema: %s\nzeit: %s\nstatus: %s\nantwort-auf: %s\n\n%s" % (
-                m["von"], m["an"], m["thema"], m["zeit"], m["status"], m["antwort_auf"] or "", m["body"]))
+            show(store.read_message(args.file, mark_read=not args.keep_unread, reader=args.reader))
+        elif args.cmd == "wait":
+            m = store.wait_message(args.to, args.timeout)
+            if m is None:
+                print("agentenpost: no message", file=sys.stderr)
+                return 2
+            show(m)
         elif args.cmd == "ack":
             m = store.ack_message(args.file)
             print("%s: %s" % (m["file"], m["status"]))
         elif args.cmd == "stuck":
             print(store.stuck_report(args.frm, args.topic, args.tried, args.text))
         elif args.cmd == "unread-count":
-            print(len(store.list_inbox(to=args.to, status="unread")))
+            print(len(store.list_inbox(to=args.to, status="unread", reader=args.to)))
     except (ValueError, FileNotFoundError) as e:
         print("agentenpost: %s" % e, file=sys.stderr)
         return 1
