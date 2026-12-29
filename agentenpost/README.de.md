@@ -8,9 +8,17 @@ aber noch nicht getestet. Nachrichten sind einfache Markdown-Dateien.
 
 ## Installation
 
+Für Claude Code, Codex und Gemini CLI, je nachdem, was du hast:
+
+```
+curl -fsSL https://raw.githubusercontent.com/EmergentInteractionLab/agentenpost-plugin/main/install.sh | sh
+```
+
 Das Plugin registriert einen MCP-Server, einen Skill `handover` und einen Hook,
 der dem Agenten ungelesene Nachrichten meldet: beim Start der Sitzung und mit
 deiner nächsten Eingabe.
+
+Nur für Claude Code:
 
 ```
 /plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
