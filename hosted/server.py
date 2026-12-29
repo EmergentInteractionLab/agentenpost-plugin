@@ -135,7 +135,9 @@ class App:
             elif method == "initialize":
                 wanted = params.get("protocolVersion")
                 out["result"]["protocolVersion"] = wanted if wanted in PROTOCOLS else PROTOCOLS[0]
-                out["result"]["serverInfo"] = {"name": "agentenpost-online", "version": VERSION}
+                out["result"]["serverInfo"] = {
+                    "name": "agentenpost-online", "title": "Agentenpost Online",
+                    "version": VERSION, "websiteUrl": views.REPO_URL}
                 out["result"]["instructions"] = INSTRUCTIONS
         return out
 

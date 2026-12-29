@@ -258,11 +258,17 @@ def test_tools_list_is_annotated(svc):
         assert tools[name]["annotations"]["destructiveHint"] is False
 
 
+def test_public_pages_link_the_repository(svc):
+    for path in ("/", "/docs", "/privacy"):
+        assert b"github.com/EmergentInteractionLab/agentenpost-plugin" in svc.req("GET", path)[2]
+
+
 def test_initialize_names_the_online_server(svc):
     tok = svc.connect()["access"]
     init = {"capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}
     s, _, r = svc.rpc("initialize", dict(init, protocolVersion="2025-06-18"), token=tok)
     assert r["result"]["serverInfo"]["name"] == "agentenpost-online"
+    assert r["result"]["serverInfo"]["websiteUrl"].endswith("/agentenpost-plugin")
     assert r["result"]["protocolVersion"] == "2025-06-18"
     assert "Use " not in r["result"]["instructions"]  # a description, no orders to the model
     s, _, r = svc.rpc("initialize", dict(init, protocolVersion="2099-01-01"), token=tok)

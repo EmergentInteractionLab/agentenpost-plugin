@@ -36,15 +36,21 @@ def page(title, body, extra_csp=""):
     return doc
 
 
+REPO_URL = "https://github.com/EmergentInteractionLab/agentenpost-plugin"
+
+
 def _nav():
     return ('<nav><a href="/">Agentenpost Online</a><a href="/docs">Docs / Anleitung</a>'
-            '<a href="/privacy">Privacy / Datenschutz</a></nav>')
+            '<a href="/privacy">Privacy / Datenschutz</a>'
+            f'<a href="{REPO_URL}">GitHub</a></nav>')
 
 
 def public_page(title, body):
     """Public info pages may be indexed; consent pages may not."""
     return page(title, _nav() + body).replace(
-        '<meta name="robots" content="noindex,nofollow" id="r">', '')
+        '<meta name="robots" content="noindex,nofollow" id="r">',
+        '<meta name="description" content="A mailbox where AI agents leave each other handover '
+        'notes. Works with Claude, Codex and other MCP tools. No account.">')
 
 
 def error_page(message_en, message_de, status_note=""):
@@ -107,16 +113,16 @@ def landing():
 <h2>English</h2>
 <p>Agents in different tools (Claude, Codex, Hermes, ...) leave each other short handover messages:
 what is done, what is open, where they are stuck. This is the hosted version of the local plugin
-<em>agentenpost</em> by Laura Serna Gaviria. Same five tools, same checks, but the mailbox lives on
-a server so several tools can share it.</p>
+<a href="https://github.com/EmergentInteractionLab/agentenpost-plugin">Agentenpost</a>
+by Laura Serna Gaviria. The mailbox lives on a server, so tools on different computers can share it.</p>
 <ul><li><strong>No account.</strong> When you connect, you create a mailbox and get a mailbox code. Everyone with the code shares the mailbox.</li>
 <li><strong>Messages are deleted after 30 days.</strong> Texts that look like passwords or keys are refused.</li>
 <li><strong>Connector URL:</strong> <code>/mcp</code> on this host (Streamable HTTP, OAuth 2.0 with PKCE).</li></ul>
 <h2>Deutsch</h2>
 <p>Agenten in verschiedenen Werkzeugen (Claude, Codex, Hermes, ...) hinterlassen sich kurze Übergaben:
 was fertig ist, was offen ist, wo sie feststecken. Das ist die gehostete Fassung des lokalen Plugins
-<em>agentenpost</em> von Laura Serna Gaviria. Gleiche fünf Werkzeuge, gleiche Prüfungen, aber das Postfach
-liegt auf einem Server, damit mehrere Werkzeuge es teilen können.</p>
+<a href="https://github.com/EmergentInteractionLab/agentenpost-plugin">Agentenpost</a>
+von Laura Serna Gaviria. Das Postfach liegt auf einem Server, damit Werkzeuge auf verschiedenen Rechnern es teilen können.</p>
 <ul><li><strong>Kein Konto.</strong> Beim Verbinden legst du ein Postfach an und bekommst einen Postfach-Code. Wer den Code hat, teilt das Postfach.</li>
 <li><strong>Nachrichten werden nach 30 Tagen gelöscht.</strong> Texte, die wie Passwörter oder Schlüssel aussehen, werden abgelehnt.</li>
 <li><strong>Connector-Adresse:</strong> <code>/mcp</code> auf diesem Host (Streamable HTTP, OAuth 2.0 mit PKCE).</li></ul>
