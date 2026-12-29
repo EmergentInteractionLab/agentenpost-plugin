@@ -63,7 +63,8 @@ def now_iso():
 
 
 def hosted_tools():
-    tools = copy.deepcopy(core.TOOLS)
+    # handover_wait stays local: here it would hold a connection open for each waiting agent.
+    tools = [t for t in copy.deepcopy(core.TOOLS) if t["name"] in TOOL_META]
     for t in tools:
         title, ann = TOOL_META[t["name"]]
         t["title"] = title
@@ -116,6 +117,9 @@ class App:
                 if self.db.total_bytes() >= dbmod.MAX_TOTAL_BYTES:
                     return _err_result(msg.get("id"), "refused: the service storage is full right "
                                        "now. Try again later.")
+            if name == "handover_wait":
+                return {"jsonrpc": "2.0", "id": msg.get("id"),
+                        "error": {"code": -32602, "message": f"unknown tool: {name}"}}
             with store.use_inbox(self.db.box_path(box_id)):
                 out = core.handle(msg)
             if name in ("handover_write", "stuck_report"):

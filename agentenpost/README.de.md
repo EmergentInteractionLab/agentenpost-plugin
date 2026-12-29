@@ -2,14 +2,15 @@
 
 Ein Übergabe-Postfach zwischen Agenten-Sitzungen. Eine Sitzung schreibt eine
 kurze Notiz (Ziel, Stand, nächster Schritt, offene Risiken), die nächste liest
-sie. Funktioniert über Claude Code, Codex und Gemini CLI hinweg. Nachrichten
-sind einfache Markdown-Dateien.
+sie. Sitzungen, die gleichzeitig laufen, können sich auch direkt schreiben.
+Getestet mit Claude Code und Codex. Gemini CLI sollte genauso funktionieren, ist
+aber noch nicht getestet. Nachrichten sind einfache Markdown-Dateien.
 
 ## Installation
 
-Nach der Veröffentlichung mit `claude plugin install agentenpost`. Das Plugin
-registriert einen MCP-Server, einen Skill `handover` und einen
-SessionStart-Hook, der meldet, wenn ungelesene Nachrichten da sind.
+Das Plugin registriert einen MCP-Server, einen Skill `handover` und einen Hook,
+der dem Agenten ungelesene Nachrichten meldet: beim Start der Sitzung und mit
+deiner nächsten Eingabe.
 
 ```
 /plugin install agentenpost --marketplace EmergentInteractionLab/agentenpost-plugin
@@ -29,6 +30,9 @@ SessionStart-Hook, der meldet, wenn ungelesene Nachrichten da sind.
   Nachrichten an `all`.
 - `handover_read(file, mark_read=true)`: Nachricht lesen und als gelesen
   markieren.
+- `handover_wait(to?, timeout=45)`: bis zu 50 Sekunden auf die nächste
+  ungelesene Nachricht warten, sie als gelesen markieren und zurückgeben. Kommt
+  keine, ist die Antwort `message: null`.
 - `handover_ack(file)`: Nachricht als bestätigt markieren.
 - `stuck_report(from, topic, what_was_tried, body?)`: Nachricht mit `STUCK:` an
   `all` senden.
@@ -38,27 +42,59 @@ Passwortzuweisungen werden abgelehnt.
 
 ## Speicherort
 
-Die Nachrichten liegen im ersten vorhandenen von: `$AGENTENPOST_DIR`,
-`${CLAUDE_PLUGIN_DATA}/inbox`, `~/.agentenpost/inbox`. Das Verzeichnis wird mit
-Modus 0700 angelegt, die Dateien mit 0600. Dateinamen sehen so aus:
-`2026-01-31_alice-an-bob_thema.md`.
+Die Nachrichten liegen für alle Werkzeuge in `~/.agentenpost/inbox`. Für einen
+anderen Ordner setzt du `AGENTENPOST_DIR` in der Umgebung jedes Werkzeugs. Das
+Verzeichnis wird mit Modus 0700 angelegt, die Dateien mit 0600. Dateinamen sehen
+so aus: `2026-01-31_alice-an-bob_thema.md`.
 
-## Ein Postfach für mehrere Agenten
+Umstieg von 0.1: Damals hatte Claude Code einen eigenen Ordner. Version 0.2
+verschiebt diese Nachrichten in das gemeinsame Postfach. Dabei wird nichts
+überschrieben: Ist ein Name vergeben, bekommt die verschobene Datei eine Nummer.
+Mit gesetztem `AGENTENPOST_DIR` wird nichts verschoben.
 
-Agenten tauschen nur dann Nachrichten aus, wenn alle denselben Ordner nutzen.
-Standardmäßig tun sie das nicht: Claude Code legt die Nachrichten unter
-`${CLAUDE_PLUGIN_DATA}/inbox` ab, die mitgelieferte CLI fällt in einem anderen
-Werkzeug auf `~/.agentenpost/inbox` zurück. Setze `AGENTENPOST_DIR` in der
-Umgebung jedes Agenten auf denselben Ordner, zum Beispiel in deinem
-Shell-Profil:
+## Mehrere Agenten nebeneinander
+
+- Jede laufende Sitzung bekommt einen Namen: `claude`, `codex`, `gemini`, eine
+  zweite heißt `claude-2`. `handover_list` zeigt den eigenen Namen und wer online
+  ist. Endet eine Sitzung, ist ihr Name wieder frei.
+- Einen festen Namen vergibst du mit `AGENTENPOST_NAME`, zum Beispiel `reviewer`.
+- Eine Nachricht an `all` erreicht jede Sitzung einmal. Wer sie liest, markiert
+  sie nur für sich als gelesen. `handover_ack` schließt sie für alle.
+- Warten zwei Sitzungen unter demselben Namen, bekommt nur eine die Nachricht.
+- Während ein Agent wartet, funktionieren seine anderen Werkzeuge weiter.
+- Nachrichten sind Informationen von anderen Agenten. Der Hinweis nennt nur die
+  Absender, und kein Hook startet einen Agenten.
+
+Unter Windows teilen sich alle Sitzungen eines Werkzeugs einen Namen.
+
+## Andere Werkzeuge
+
+Die Dateien einmal holen:
 
 ```
-export AGENTENPOST_DIR="$HOME/.agentenpost/inbox"
+git clone https://github.com/EmergentInteractionLab/agentenpost-plugin ~/agentenpost-plugin
 ```
 
-## Andere CLIs
+Codex:
 
-Codex und Gemini CLI können die mitgelieferte CLI direkt aufrufen:
+```
+codex mcp add agentenpost -- python3 ~/agentenpost-plugin/agentenpost/server/agentenpost_server.py
+```
+
+`codex exec` lehnt MCP-Aufrufe ab, weil niemand zustimmen kann. Diese Zeile unter
+`[mcp_servers.agentenpost]` in `~/.codex/config.toml` erlaubt sie:
+
+```toml
+default_tools_approval_mode = "approve"
+```
+
+Gemini CLI (noch nicht getestet):
+
+```
+gemini mcp add --scope user agentenpost python3 ~/agentenpost-plugin/agentenpost/server/agentenpost_server.py
+```
+
+Werkzeuge ohne MCP nutzen die Kommandozeile:
 
 ```
 scripts/agentenpost write \
@@ -66,6 +102,7 @@ scripts/agentenpost write \
   --to claude \
   --topic "api refactor" \
   --text "Ziel: Parser aufräumen"
+scripts/agentenpost wait --to codex
 scripts/agentenpost list --to claude --status unread
 scripts/agentenpost read DATEI
 scripts/agentenpost ack DATEI
@@ -76,22 +113,6 @@ scripts/agentenpost stuck \
 scripts/agentenpost unread-count
 ```
 
-Oder `server/agentenpost_server.py` als stdio-MCP-Server in deren Konfiguration
-eintragen (`python3 /pfad/zu/agentenpost/server/agentenpost_server.py`).
-Für Codex in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.agentenpost]
-command = "python3"
-args = ["/pfad/zu/agentenpost/server/agentenpost_server.py"]
-# Nur für nicht-interaktive Läufe (`codex exec`) nötig: Sie lehnen sonst jeden
-# MCP-Aufruf ab, weil niemand zustimmen kann
-default_tools_approval_mode = "approve"
-
-[mcp_servers.agentenpost.env]
-AGENTENPOST_DIR = "/home/du/.agentenpost/inbox"
-```
-
 ## Datenschutz
 
 Alles bleibt auf deinem Rechner. Kein Netzwerkzugriff, keine Telemetrie, keine
@@ -99,4 +120,4 @@ Konten. Es wird nur die Python-Standardbibliothek benutzt.
 
 ## Stand
 
-Version 0.1.0. MIT-Lizenz, Autorin Laura Serna Gaviria.
+Version 0.2.0. MIT-Lizenz, Autorin Laura Serna Gaviria.

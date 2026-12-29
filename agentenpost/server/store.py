@@ -8,9 +8,17 @@ import contextvars
 import datetime
 import os
 import re
+import stat
 import tempfile
+import threading
+import time
 import unicodedata
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # not available on Windows: no locking there
+    fcntl = None
 
 HEADER_KEYS = ("von", "an", "thema", "zeit", "status", "antwort-auf")
 STATUSES = ("unread", "read", "acked")
@@ -21,6 +29,8 @@ REPLY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.md$")
 # splits on \r, \x0b, \x0c, \x1c-\x1e, \x85, \u2028, \u2029). The header is one
 # "key: value" per line, so none of these may reach a header value.
 LINEBREAKS = re.compile(r"[\x00\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+")
+# Tools have been addressed by more than one name. Both reach the same agent.
+ALIASES = {"claude-code": "claude", "codex-cli": "codex", "gemini-cli": "gemini"}
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 
 SECRET_PATTERNS = [
@@ -61,8 +71,6 @@ def inbox_dir():
         base = override
     elif env:
         base = Path(env)
-    elif os.environ.get("CLAUDE_PLUGIN_DATA"):
-        base = Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "inbox"
     else:
         base = Path.home() / ".agentenpost" / "inbox"
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -70,7 +78,86 @@ def inbox_dir():
         os.chmod(base, 0o700)
     except OSError:
         pass
+    if override is None and not env and os.environ.get("CLAUDE_PLUGIN_DATA"):
+        _adopt_old_inbox(Path(os.environ["CLAUDE_PLUGIN_DATA"]) / "inbox", base)
     return base
+
+
+_mine = threading.local()  # does this thread hold the lock already?
+
+
+@contextlib.contextmanager
+def locked(base):
+    """Hold the mailbox lock (between processes and threads)."""
+    if fcntl is None or getattr(_mine, "held", False):
+        yield
+        return
+    fd = os.open(str(base / ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        _mine.held = True
+        yield
+    finally:
+        _mine.held = False
+        os.close(fd)
+
+
+def _place(src, dst):
+    """Move src to dst without ever overwriting. False if dst is taken."""
+    try:
+        os.link(str(src), str(dst))
+    except FileExistsError:
+        if not os.path.samefile(str(src), str(dst)):
+            return False  # otherwise an earlier move stopped half way: finish it
+    except OSError:  # other file system, or no hard links
+        try:
+            os.close(os.open(str(dst), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            return False
+        try:
+            _atomic_write(dst, src.read_text(encoding="utf-8"))
+        except BaseException:
+            os.unlink(str(dst))
+            raise
+    os.chmod(str(dst), 0o600)
+    os.unlink(str(src))
+    return True
+
+
+def _adopt_old_inbox(old, base):
+    """Up to 0.1 the Claude Code plugin kept its own folder. Move those messages
+    into the shared mailbox. A file that cannot be moved stays where it is."""
+    try:
+        if not any(old.glob("*.md")) or old.resolve() == base.resolve():
+            return
+        with locked(base):
+            renamed, moved = {}, []
+            for src in sorted(old.glob("*.md")):
+                if not stat.S_ISREG(src.lstat().st_mode):
+                    continue
+                n, dst = 1, base / src.name
+                while not _place(src, dst):
+                    n += 1
+                    dst = base / f"{src.stem}-{n}.md"
+                moved.append(dst)
+                if dst.name != src.name:
+                    renamed[src.name] = dst.name
+            for path in moved if renamed else []:
+                meta, body = _parse(path)
+                if meta.get("antwort-auf") in renamed:
+                    meta["antwort-auf"] = renamed[meta["antwort-auf"]]
+                    _atomic_write(path, _render(meta, body))
+    except (OSError, ValueError):
+        pass  # never block the mailbox; the next call tries again
+
+
+def _receipt(base, reader, file):
+    return base / ".read" / _check_addr(reader, "reader") / file
+
+
+def is_for(addressee, name):
+    """True if a message to `addressee` is meant for the agent `name`."""
+    return addressee == "all" or ALIASES.get(addressee, addressee) == ALIASES.get(name, name)
 
 
 def find_secret(text):
@@ -203,18 +290,24 @@ def write_message(frm, to, topic, body, reply_to=None):
         return name
 
 
-def list_inbox(to=None, status=None):
+def list_inbox(to=None, status=None, reader=None):
+    """List messages. With a reader, a message to 'all' counts as read once this
+    reader has read it (or wrote it), no matter what the others did."""
     if status is not None and status not in STATUSES:
         raise ValueError(f"invalid status: use one of {', '.join(STATUSES)}")
     out = []
-    for p in inbox_dir().glob("*.md"):
+    base = inbox_dir()
+    for p in base.glob("*.md"):
         try:
             meta, _ = _parse(p)
         except (OSError, UnicodeDecodeError):
             continue
         info = _info(p, meta)
-        if to and info["an"] not in (to, "all"):
+        if to and not is_for(info["an"], to):
             continue
+        if (reader and info["an"] == "all" and info["status"] == "unread"
+                and (info["von"] == reader or _receipt(base, reader, p.name).exists())):
+            info["status"] = "read"
         if status and info["status"] != status:
             continue
         out.append(info)
@@ -227,14 +320,41 @@ def _set_status(path, meta, body, status):
     _atomic_write(path, _render(meta, body))
 
 
-def read_message(file, mark_read=True):
+def read_message(file, mark_read=True, reader=None):
     path = _safe_name(file)
     meta, body = _parse(path)
     if mark_read and meta.get("status", "unread") == "unread":
-        _set_status(path, meta, body, "read")
+        if reader and meta.get("an") == "all":  # stays unread for the others
+            note = _receipt(path.parent, reader, path.name)
+            note.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            note.touch(mode=0o600)
+            meta["status"] = "read"
+        else:
+            _set_status(path, meta, body, "read")
     info = _info(path, meta)
     info["body"] = body
     return info
+
+
+def wait_message(to, timeout, reader=None, cancelled=None):
+    """Wait for an unread message to `to` (or 'all'), mark it read and return it.
+    Returns None when the time is up or `cancelled` is set."""
+    to = _check_addr(to, "recipient")
+    reader = reader or to
+    cancelled = cancelled or threading.Event()
+    end = time.monotonic() + timeout
+    base = inbox_dir()
+    while True:
+        with locked(base):  # two waiting sessions never take the same message
+            if cancelled.is_set():
+                return None
+            for m in list_inbox(to, "unread", reader):
+                if m["von"] not in (to, reader):
+                    return read_message(m["file"], reader=reader)
+        left = end - time.monotonic()
+        if left <= 0:
+            return None
+        cancelled.wait(min(0.5, left))
 
 
 def ack_message(file):
