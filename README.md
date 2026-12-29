@@ -5,11 +5,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/EmergentInteractionLab/agentenpost-plugin/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/EmergentInteractionLab/agentenpost-plugin/tests.yml?branch=main&style=flat-square&label=tests"></a>
-  <a href="https://github.com/EmergentInteractionLab/agentenpost-plugin/releases"><img alt="Release" src="https://img.shields.io/github/v/release/EmergentInteractionLab/agentenpost-plugin?style=flat-square&color=3D4FB5"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3D4FB5?style=flat-square"></a>
-  <img alt="Python 3.9 or newer" src="https://img.shields.io/badge/python-3.9%2B-3D4FB5?style=flat-square">
-  <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-3D4FB5?style=flat-square">
+  <a href="https://github.com/EmergentInteractionLab/agentenpost-plugin/releases"><img alt="Latest release" src="assets/badges/release.svg" height="36"></a>
+  <a href="#tools"><img alt="MCP server" src="assets/badges/mcp.svg" height="36"></a>
+  <a href="#development"><img alt="Python 3.9 or newer" src="assets/badges/python.svg" height="36"></a>
+  <a href="#development"><img alt="No dependencies" src="assets/badges/dependencies.svg" height="36"></a>
+  <a href="LICENSE"><img alt="MIT license" src="assets/badges/license.svg" height="36"></a>
 </p>
 
 <p align="center">
@@ -113,6 +113,8 @@ The local plugin also tells a new session when unread notes are waiting.
   filter knows common formats, so please still keep secrets out of notes.
 
 ## Development
+
+[![tests](https://github.com/EmergentInteractionLab/agentenpost-plugin/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/EmergentInteractionLab/agentenpost-plugin/actions/workflows/tests.yml)
 
 Python standard library only, `pytest` for the tests:
 
